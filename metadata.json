@@ -1,0 +1,6 @@
+{
+  "name": "CompCar Studio",
+  "description": "Car Stereo Simulator & Audio Player featuring iconic car head units, authentic sound engine, Web Audio DSP, and desktop widget mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
