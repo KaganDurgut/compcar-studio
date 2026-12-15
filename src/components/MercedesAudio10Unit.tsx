@@ -51,7 +51,7 @@ export const MercedesAudio10Unit: React.FC<MercedesAudio10UnitProps> = ({
   onTogglePower,
 }) => {
   const [audioState, setAudioState] = useState<AudioEngineState>(audioEngine.getState());
-  const [selectedStationIndex, setSelectedStationIndex] = useState(0);
+  const selectedStationIndex = audioState.currentStationIndex;
   const [activeBand, setActiveBand] = useState<'FM' | 'AM'>('FM');
 
   useEffect(() => {
@@ -60,17 +60,13 @@ export const MercedesAudio10Unit: React.FC<MercedesAudio10UnitProps> = ({
   }, []);
 
   const handleNextStation = () => {
-    const nextIdx = (selectedStationIndex + 1) % RADIO_STATIONS.length;
-    setSelectedStationIndex(nextIdx);
-    const station = RADIO_STATIONS[nextIdx];
-    audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+    if (!isPowerOn) return;
+    audioEngine.nextStation();
   };
 
   const handlePrevStation = () => {
-    const prevIdx = (selectedStationIndex - 1 + RADIO_STATIONS.length) % RADIO_STATIONS.length;
-    setSelectedStationIndex(prevIdx);
-    const station = RADIO_STATIONS[prevIdx];
-    audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+    if (!isPowerOn) return;
+    audioEngine.prevStation();
   };
 
   const handleNext = () => {
@@ -90,9 +86,8 @@ export const MercedesAudio10Unit: React.FC<MercedesAudio10UnitProps> = ({
   };
 
   const handleSelectPreset = (index: number) => {
-    setSelectedStationIndex(index);
-    const station = RADIO_STATIONS[index % RADIO_STATIONS.length];
-    audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+    if (!isPowerOn) return;
+    audioEngine.selectStation(index);
   };
 
   const handleTogglePower = () => {
@@ -399,9 +394,9 @@ export const MercedesAudio10Unit: React.FC<MercedesAudio10UnitProps> = ({
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => {
+              if (!isPowerOn) return;
               setActiveBand(activeBand === 'FM' ? 'AM' : 'FM');
-              const station = RADIO_STATIONS[selectedStationIndex];
-              audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+              audioEngine.selectStation(selectedStationIndex);
             }}
             className="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-yellow-400 text-[10px] font-mono font-bold flex items-center gap-1 shadow transition-all"
             title="FM / AM Radyo Seç"

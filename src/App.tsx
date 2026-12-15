@@ -23,11 +23,10 @@ export default function App() {
   const [currentDeck, setCurrentDeck] = useState<DeckId>('pioneer');
   const [playlist, setPlaylist] = useState<AudioTrack[]>([]);
   const [currentTrackIndex, setCurrentTrackIndex] = useState(0);
-  const [currentStationIndex, setCurrentStationIndex] = useState(0);
   const [isPowerOn, setIsPowerOn] = useState(true);
-  const [preMuteVolume, setPreMuteVolume] = useState(initialAudio.volume || 0.15);
+  const [preMuteVolume, setPreMuteVolume] = useState(initialAudio.volume || 0.35);
 
-  const [audioState, setAudioState] = useState<AudioEngineState>(initialAudio);
+  const [, setAudioState] = useState<AudioEngineState>(initialAudio);
 
   const [showRadioDisclaimer, setShowRadioDisclaimer] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -46,9 +45,6 @@ export default function App() {
 
   const currentTrackIndexRef = useRef(currentTrackIndex);
   currentTrackIndexRef.current = currentTrackIndex;
-
-  const currentStationIndexRef = useRef(currentStationIndex);
-  currentStationIndexRef.current = currentStationIndex;
 
   const isPowerOnRef = useRef(isPowerOn);
   isPowerOnRef.current = isPowerOn;
@@ -82,26 +78,24 @@ export default function App() {
     if (!nextPower) {
       wasPlayingRef.current = currentAudio.isPlaying;
       savedSourceRef.current = currentAudio.source;
-      savedStationIndexRef.current = currentStationIndexRef.current;
+      savedStationIndexRef.current = currentAudio.currentStationIndex;
 
       setIsPowerOn(false);
       isPowerOnRef.current = false;
 
-      audioEngine.pause();
+      audioEngine.setPower(false);
       if (currentAudio.source === 'radio') {
         audioEngine.stopRadioStream();
       }
-      audioEngine.setRadioNoise(false);
     } else {
       setIsPowerOn(true);
       isPowerOnRef.current = true;
+      audioEngine.setPower(true);
       audioEngine.playDeckRotaryTick();
 
       if (wasPlayingRef.current) {
         if (savedSourceRef.current === 'radio') {
-          const stationIdx = savedStationIndexRef.current;
-          const st = RADIO_STATIONS[stationIdx % RADIO_STATIONS.length];
-          audioEngine.playRadioStream(st.streamUrl, st.name, st.frequency);
+          audioEngine.selectStation(savedStationIndexRef.current);
         } else if (savedSourceRef.current === 'local') {
           const list = playlistRef.current;
           if (list.length > 0) {
@@ -160,11 +154,7 @@ export default function App() {
         playTrackAtIndex(nextIdx, true);
       }
     } else {
-      const nextStation = (currentStationIndexRef.current + 1) % RADIO_STATIONS.length;
-      setCurrentStationIndex(nextStation);
-      currentStationIndexRef.current = nextStation;
-      const st = RADIO_STATIONS[nextStation];
-      audioEngine.playRadioStream(st.streamUrl, st.name, st.frequency);
+      audioEngine.nextStation();
     }
     audioEngine.playDeckRotaryTick();
   }, [playTrackAtIndex]);
@@ -181,12 +171,7 @@ export default function App() {
         playTrackAtIndex(prevIdx, true);
       }
     } else {
-      const prevStation =
-        (currentStationIndexRef.current - 1 + RADIO_STATIONS.length) % RADIO_STATIONS.length;
-      setCurrentStationIndex(prevStation);
-      currentStationIndexRef.current = prevStation;
-      const st = RADIO_STATIONS[prevStation];
-      audioEngine.playRadioStream(st.streamUrl, st.name, st.frequency);
+      audioEngine.prevStation();
     }
     audioEngine.playDeckRotaryTick();
   }, [playTrackAtIndex]);
@@ -289,8 +274,7 @@ export default function App() {
             setIsLoaderOpen(true);
           }
         } else {
-          const st = RADIO_STATIONS[currentStationIndexRef.current];
-          audioEngine.playRadioStream(st.streamUrl, st.name, st.frequency);
+          audioEngine.selectStation(currentAudio.currentStationIndex);
         }
         audioEngine.playDeckRotaryTick();
         return;

@@ -1,23 +1,25 @@
 /**
  * CompCar Studio - Audio Engine (Web Audio API)
  * High-precision car stereo DSP audio graph:
- * - Direct Audio Element Source & Live Radio Stream Engine
+ * - Single-stage Master Gain volume calibration (audioElement.volume locked at 1.0)
+ * - Smart CORS handling for live radio streams with seamless non-CORS fallback
  * - Procedural Analog FM Static/Cackle Audio Generator (Continuous & 250ms Tuning Burst)
  * - 7-Band Graphic Equalizer with BiquadFilterNodes (ISO 63Hz - 16kHz)
  * - Pioneer Sound Retriever (Harmonic Exciter) & 55Hz Sub Bass Filter
- * - Dynamic Loudness & Stereo Balance PannerNode
+ * - Dynamic Loudness & Stereo Balance PannerNode (persisted to localStorage)
  * - Realtime FFT AnalyserNode for OEM Visualizers
- * - Guaranteed Volume Sync across Master GainNode and HTML5 AudioElement
- * - Automatic AudioContext Resume on user interaction
- * - LocalStorage Settings Persistence (Volume, EQ Gains, Current Preset, Noise Setting)
+ * - Centralized Station Index & Power Lock state across all head units
+ * - Clean requestAnimationFrame lifecycle & Blob URL revocation helper
  */
 
-import { EQ_FREQUENCIES, PIONEER_EQ_PRESETS } from '../data/constants';
+import { EQ_FREQUENCIES, PIONEER_EQ_PRESETS, RADIO_STATIONS } from '../data/constants';
 
 export type PlaybackSource = 'radio' | 'local' | 'standby';
 
 export interface AudioEngineState {
   isPlaying: boolean;
+  isPowerOn: boolean;
+  currentStationIndex: number;
   volume: number; // 0 to 1
   balance: number; // -1 (Left) to +1 (Right)
   soundRetriever: boolean;
@@ -37,6 +39,8 @@ export interface AudioEngineState {
 
 const STORAGE_KEYS = {
   VOLUME: 'compcar_audio_volume',
+  BALANCE: 'compcar_audio_balance',
+  LOUDNESS: 'compcar_audio_loudness',
   EQ_PRESET: 'compcar_audio_eq_preset',
   EQ_GAINS: 'compcar_audio_eq_gains',
   FM_STATIC: 'compcar_audio_fm_static',
@@ -68,6 +72,11 @@ class AudioEngine {
   private staticSourceNode: AudioBufferSourceNode | null = null;
   private burstSourceNode: AudioBufferSourceNode | null = null;
 
+  // CORS fallback tracking for live radio streams
+  private activeRadioUrl: string | null = null;
+  private currentStreamCorsFailed = false;
+  private corsRetryInFlight = false;
+
   // Audio State
   private state: AudioEngineState;
 
@@ -77,9 +86,12 @@ class AudioEngine {
 
   constructor() {
     // Load persisted settings from localStorage
-    const savedVol = this.loadPersistedNumber(STORAGE_KEYS.VOLUME, 0.15);
+    const savedVol = this.loadPersistedNumber(STORAGE_KEYS.VOLUME, 0.35, 0, 1);
+    const savedBalance = this.loadPersistedNumber(STORAGE_KEYS.BALANCE, 0, -1, 1);
+    const savedLoudness = this.loadPersistedBool(STORAGE_KEYS.LOUDNESS, false);
     const savedPreset = this.loadPersistedString(STORAGE_KEYS.EQ_PRESET, 'SUPER_BASS');
-    const defaultPresetGains = PIONEER_EQ_PRESETS[savedPreset]?.gains || PIONEER_EQ_PRESETS.SUPER_BASS.gains;
+    const defaultPresetGains =
+      PIONEER_EQ_PRESETS[savedPreset]?.gains || PIONEER_EQ_PRESETS.SUPER_BASS.gains;
     const savedGains = this.loadPersistedGains(STORAGE_KEYS.EQ_GAINS, [...defaultPresetGains]);
     const savedStatic = this.loadPersistedBool(STORAGE_KEYS.FM_STATIC, false);
     const savedSubBass = this.loadPersistedBool(STORAGE_KEYS.SUB_BASS, true);
@@ -87,11 +99,13 @@ class AudioEngine {
 
     this.state = {
       isPlaying: false,
+      isPowerOn: true,
+      currentStationIndex: 0,
       volume: savedVol,
-      balance: 0,
+      balance: savedBalance,
       soundRetriever: savedRtrv,
       subBassBoost: savedSubBass,
-      loudness: false,
+      loudness: savedLoudness,
       fmStaticEnabled: savedStatic,
       currentPreset: savedPreset,
       eqGains: savedGains,
@@ -106,18 +120,25 @@ class AudioEngine {
 
     this.audioElement = new Audio();
     this.audioElement.preload = 'auto';
-    this.audioElement.volume = this.state.volume;
+    this.audioElement.crossOrigin = 'anonymous';
+    // Keep element volume at 1.0; MasterGainNode controls output level without double attenuation
+    this.audioElement.volume = 1.0;
 
     this.setupAudioElementEvents();
     this.setupAutoResume();
   }
 
-  private loadPersistedNumber(key: string, fallback: number): number {
+  private loadPersistedNumber(
+    key: string,
+    fallback: number,
+    min: number,
+    max: number
+  ): number {
     if (typeof window === 'undefined') return fallback;
     const val = localStorage.getItem(key);
     if (!val) return fallback;
     const parsed = parseFloat(val);
-    return isNaN(parsed) ? fallback : Math.max(0, Math.min(1, parsed));
+    return isNaN(parsed) ? fallback : Math.max(min, Math.min(max, parsed));
   }
 
   private loadPersistedString(key: string, fallback: string): string {
@@ -151,6 +172,8 @@ class AudioEngine {
     if (typeof window === 'undefined') return;
     try {
       localStorage.setItem(STORAGE_KEYS.VOLUME, String(this.state.volume));
+      localStorage.setItem(STORAGE_KEYS.BALANCE, String(this.state.balance));
+      localStorage.setItem(STORAGE_KEYS.LOUDNESS, String(this.state.loudness));
       localStorage.setItem(STORAGE_KEYS.EQ_PRESET, this.state.currentPreset);
       localStorage.setItem(STORAGE_KEYS.EQ_GAINS, JSON.stringify(this.state.eqGains));
       localStorage.setItem(STORAGE_KEYS.FM_STATIC, String(this.state.fmStaticEnabled));
@@ -161,10 +184,6 @@ class AudioEngine {
     }
   }
 
-  /**
-   * Automatically unlocks and resumes AudioContext on the first user interaction
-   * (click, touch, keydown) to comply with browser autoplay policies.
-   */
   private setupAutoResume(): void {
     const unlock = () => {
       this.ensureContextRunning();
@@ -177,9 +196,6 @@ class AudioEngine {
     }
   }
 
-  /**
-   * Helper that checks if AudioContext is initialized and not suspended.
-   */
   public async ensureContextRunning(): Promise<void> {
     if (!this.ctx) {
       await this.initAudioContext();
@@ -212,6 +228,9 @@ class AudioEngine {
     if (this.ctx.state === 'suspended') {
       await this.ctx.resume();
     }
+
+    // Lock HTML5 AudioElement volume to 1.0 so MasterGainNode is the single volume stage
+    this.audioElement.volume = 1.0;
 
     // 1. Media Source from HTMLAudioElement
     try {
@@ -269,7 +288,7 @@ class AudioEngine {
     this.loudnessFilter.Q.value = 1.0;
     this.loudnessFilter.gain.value = this.state.loudness ? 4 : 0;
 
-    // 7. Master Volume Gain Node
+    // 7. Master Volume Gain Node (single volume control stage)
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.setValueAtTime(this.state.volume, this.ctx.currentTime);
 
@@ -289,7 +308,6 @@ class AudioEngine {
         previousNode = filter;
       }
 
-      // Route through AnalyserNode right after EQ filters to pick up live equalized frequency data
       previousNode.connect(this.analyserNode);
       this.analyserNode.connect(this.subBassFilter);
 
@@ -298,7 +316,6 @@ class AudioEngine {
       this.soundRetrieverLowFilter.connect(this.loudnessFilter);
       this.loudnessFilter.connect(this.masterGain);
 
-      // Connect FM Static noise directly into masterGain
       if (this.staticGainNode) {
         this.staticGainNode.connect(this.masterGain);
       }
@@ -306,11 +323,13 @@ class AudioEngine {
       this.masterGain.connect(this.pannerNode);
       this.pannerNode.connect(this.ctx.destination);
     }
+
+    // If FM static was persisted as enabled, auto-start it upon AudioContext init
+    if (this.state.fmStaticEnabled && this.state.isPowerOn) {
+      this.startStaticLoop(0.065);
+    }
   }
 
-  /**
-   * Generates authentic pink/brown analog static noise with cackle characteristics.
-   */
   private setupStaticNoiseGenerator(): void {
     if (!this.ctx) return;
 
@@ -346,9 +365,22 @@ class AudioEngine {
     this.staticFilterNode.connect(this.staticGainNode);
   }
 
-  /**
-   * Plays a subtle mechanical click when turning rotary knobs.
-   */
+  private startStaticLoop(targetGain: number): void {
+    if (!this.ctx || !this.staticGainNode || !this.staticFilterNode || !this.staticNoiseBuffer) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    if (!this.staticSourceNode) {
+      this.staticSourceNode = this.ctx.createBufferSource();
+      this.staticSourceNode.buffer = this.staticNoiseBuffer;
+      this.staticSourceNode.loop = true;
+      this.staticSourceNode.connect(this.staticFilterNode);
+      this.staticSourceNode.start(0);
+    }
+    this.staticGainNode.gain.cancelScheduledValues(now);
+    this.staticGainNode.gain.linearRampToValueAtTime(targetGain, now + 0.2);
+  }
+
   public playDeckRotaryTick(): void {
     this.ensureContextRunning();
     if (!this.ctx) return;
@@ -381,10 +413,8 @@ class AudioEngine {
     }
   }
 
-  /**
-   * Plays a realistic 250ms FM static burst during station switching.
-   */
   public playTuningStaticBurst(): void {
+    if (!this.state.isPowerOn) return;
     this.ensureContextRunning();
     if (!this.ctx || !this.staticNoiseBuffer) return;
 
@@ -420,9 +450,6 @@ class AudioEngine {
     }
   }
 
-  /**
-   * Toggles continuous analog FM static hiss filter on/off and persists setting.
-   */
   public setFmStatic(enabled: boolean): void {
     this.state.fmStaticEnabled = enabled;
     this.saveStateToStorage();
@@ -432,19 +459,10 @@ class AudioEngine {
       return;
     }
 
-    const now = this.ctx.currentTime;
-
-    if (enabled) {
-      if (!this.staticSourceNode) {
-        this.staticSourceNode = this.ctx.createBufferSource();
-        this.staticSourceNode.buffer = this.staticNoiseBuffer;
-        this.staticSourceNode.loop = true;
-        this.staticSourceNode.connect(this.staticFilterNode);
-        this.staticSourceNode.start(0);
-      }
-      this.staticGainNode.gain.cancelScheduledValues(now);
-      this.staticGainNode.gain.linearRampToValueAtTime(0.065, now + 0.2);
+    if (enabled && this.state.isPowerOn) {
+      this.startStaticLoop(0.065);
     } else {
+      const now = this.ctx.currentTime;
       this.staticGainNode.gain.cancelScheduledValues(now);
       this.staticGainNode.gain.linearRampToValueAtTime(0, now + 0.2);
     }
@@ -453,13 +471,76 @@ class AudioEngine {
   }
 
   /**
-   * Loads and plays a live internet radio stream.
+   * Central Power State Controller:
+   * Blocks playback and station changes while powered off.
    */
-  public async playRadioStream(streamUrl: string, stationName: string, frequency: string): Promise<void> {
+  public setPower(isOn: boolean): void {
+    this.state.isPowerOn = isOn;
+    if (!isOn) {
+      this.audioElement.pause();
+      this.stopProgressTracking();
+      this.state.isPlaying = false;
+      if (this.ctx && this.staticGainNode) {
+        const now = this.ctx.currentTime;
+        this.staticGainNode.gain.cancelScheduledValues(now);
+        this.staticGainNode.gain.linearRampToValueAtTime(0, now + 0.15);
+      }
+    } else if (this.state.fmStaticEnabled && this.ctx) {
+      this.startStaticLoop(0.065);
+    }
+    this.notifyListeners();
+  }
+
+  /**
+   * Centralized Radio Station Selection (synchronized across all head units)
+   */
+  public async selectStation(index: number): Promise<void> {
+    if (!this.state.isPowerOn) return;
+    if (RADIO_STATIONS.length === 0) return;
+
+    const safeIndex = ((index % RADIO_STATIONS.length) + RADIO_STATIONS.length) % RADIO_STATIONS.length;
+    this.state.currentStationIndex = safeIndex;
+    const station = RADIO_STATIONS[safeIndex];
+    await this.playRadioStream(station.streamUrl, station.name, station.frequency);
+  }
+
+  public async nextStation(): Promise<void> {
+    if (!this.state.isPowerOn) return;
+    await this.selectStation(this.state.currentStationIndex + 1);
+  }
+
+  public async prevStation(): Promise<void> {
+    if (!this.state.isPowerOn) return;
+    await this.selectStation(this.state.currentStationIndex - 1);
+  }
+
+  /**
+   * Loads and plays a live internet radio stream with CORS-first strategy and seamless fallback.
+   */
+  public async playRadioStream(
+    streamUrl: string,
+    stationName: string,
+    frequency: string
+  ): Promise<void> {
+    if (!this.state.isPowerOn) return;
+
     await this.ensureContextRunning();
     this.playTuningStaticBurst();
 
+    // Sync currentStationIndex if URL matches a known station
+    const matchedIdx = RADIO_STATIONS.findIndex((s) => s.streamUrl === streamUrl);
+    if (matchedIdx !== -1) {
+      this.state.currentStationIndex = matchedIdx;
+    }
+
+    this.activeRadioUrl = streamUrl;
+    this.currentStreamCorsFailed = false;
+    this.corsRetryInFlight = false;
+
     this.audioElement.pause();
+    this.stopProgressTracking();
+    this.audioElement.crossOrigin = 'anonymous';
+    this.audioElement.volume = 1.0;
     this.audioElement.src = streamUrl;
 
     this.state.source = 'radio';
@@ -475,11 +556,38 @@ class AudioEngine {
       this.state.isPlaying = true;
       this.startProgressTracking();
     } catch (err) {
-      console.warn('Radio stream playback interrupted or loading:', err);
-      this.state.isPlaying = false;
+      // If CORS blocked playback, retry once without crossOrigin attribute
+      if (!this.currentStreamCorsFailed && this.state.source === 'radio' && this.activeRadioUrl === streamUrl) {
+        await this.retryRadioWithoutCors(streamUrl);
+      } else {
+        console.warn('Radio stream playback interrupted or loading:', err);
+        this.state.isPlaying = false;
+      }
     }
 
     this.notifyListeners();
+  }
+
+  private async retryRadioWithoutCors(streamUrl: string): Promise<void> {
+    if (this.corsRetryInFlight || !this.state.isPowerOn) return;
+    this.corsRetryInFlight = true;
+    this.currentStreamCorsFailed = true;
+
+    try {
+      this.audioElement.pause();
+      this.audioElement.removeAttribute('crossorigin');
+      this.audioElement.volume = 1.0;
+      this.audioElement.src = streamUrl;
+      await this.audioElement.play();
+      this.state.isPlaying = true;
+      this.startProgressTracking();
+    } catch (fallbackErr) {
+      console.warn('Radio stream fallback playback failed:', fallbackErr);
+      this.state.isPlaying = false;
+    } finally {
+      this.corsRetryInFlight = false;
+      this.notifyListeners();
+    }
   }
 
   /**
@@ -489,9 +597,18 @@ class AudioEngine {
     url: string,
     metadata: { title: string; artist: string; album: string; coverArtUrl: string | null }
   ): Promise<void> {
+    if (!this.state.isPowerOn) return;
+
     await this.ensureContextRunning();
 
+    this.activeRadioUrl = null;
+    this.currentStreamCorsFailed = false;
+    this.corsRetryInFlight = false;
+
     this.audioElement.pause();
+    this.stopProgressTracking();
+    this.audioElement.crossOrigin = 'anonymous';
+    this.audioElement.volume = 1.0;
     this.audioElement.src = url;
 
     this.state.source = 'local';
@@ -512,11 +629,38 @@ class AudioEngine {
     this.notifyListeners();
   }
 
+  /**
+   * Revokes Blob URLs (audio tracks and cover art) to prevent memory leaks.
+   */
+  public revokeTrackUrls(
+    tracks: Array<{ url?: string | null; coverArtUrl?: string | null }>
+  ): void {
+    for (const track of tracks) {
+      if (track.url && track.url.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(track.url);
+        } catch {
+          // Safe revoke
+        }
+      }
+      if (track.coverArtUrl && track.coverArtUrl.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(track.coverArtUrl);
+        } catch {
+          // Safe revoke
+        }
+      }
+    }
+  }
+
   public async togglePlay(): Promise<void> {
+    if (!this.state.isPowerOn) return;
+
     await this.ensureContextRunning();
 
     if (this.state.isPlaying) {
       this.audioElement.pause();
+      this.stopProgressTracking();
       this.state.isPlaying = false;
     } else {
       if (this.audioElement.src) {
@@ -533,6 +677,8 @@ class AudioEngine {
   }
 
   public async resumePlayback(): Promise<void> {
+    if (!this.state.isPowerOn) return;
+
     await this.ensureContextRunning();
     if (this.audioElement.src) {
       try {
@@ -548,38 +694,37 @@ class AudioEngine {
   }
 
   public async play(): Promise<void> {
+    if (!this.state.isPowerOn) return;
     await this.resumePlayback();
   }
 
   public pause(): void {
     this.audioElement.pause();
+    this.stopProgressTracking();
     this.state.isPlaying = false;
     this.notifyListeners();
   }
 
-  /**
-   * Completely stops any playing radio stream or local media, clearing element source
-   */
   public stopRadioStream(): void {
     try {
       this.audioElement.pause();
+      this.stopProgressTracking();
       this.audioElement.removeAttribute('src');
       this.audioElement.load();
     } catch {
       // Audio element clear safe
     }
+    this.activeRadioUrl = null;
     this.state.isPlaying = false;
     this.notifyListeners();
   }
 
-  /**
-   * Alias for setFmStatic per user request
-   */
   public setRadioNoise(enabled: boolean): void {
     this.setFmStatic(enabled);
   }
 
   public seek(seconds: number): void {
+    if (!this.state.isPowerOn) return;
     if (isFinite(seconds)) {
       const targetTime = Math.max(0, Math.min(seconds, this.audioElement.duration || 0));
       this.audioElement.currentTime = targetTime;
@@ -589,24 +734,21 @@ class AudioEngine {
   }
 
   /**
-   * Sets Volume (0.0 to 1.0) and persists in localStorage.
+   * Sets Volume (0.0 to 1.0) exclusively via MasterGainNode (audioElement.volume locked to 1.0).
    */
   public setVolume(vol: number): void {
     const clamped = Math.max(0, Math.min(1, vol));
     this.state.volume = clamped;
     this.saveStateToStorage();
 
-    // 1. Update HTML5 Audio Element Volume
-    try {
-      this.audioElement.volume = clamped;
-    } catch {
-      // Audio element volume set safe
+    // Ensure HTMLAudioElement stays at 1.0 when routed through Web Audio DSP
+    if (this.mediaSourceNode) {
+      this.audioElement.volume = 1.0;
     }
 
-    // 2. Update Web Audio API Master GainNode
     if (this.masterGain && this.ctx) {
       try {
-        this.masterGain.gain.setValueAtTime(clamped, this.ctx.currentTime);
+        this.masterGain.gain.setTargetAtTime(clamped, this.ctx.currentTime, 0.015);
       } catch {
         this.masterGain.gain.value = clamped;
       }
@@ -618,6 +760,7 @@ class AudioEngine {
   public setBalance(pan: number): void {
     const clamped = Math.max(-1, Math.min(1, pan));
     this.state.balance = clamped;
+    this.saveStateToStorage();
 
     if (this.pannerNode && this.ctx) {
       this.pannerNode.pan.setValueAtTime(clamped, this.ctx.currentTime);
@@ -625,9 +768,6 @@ class AudioEngine {
     this.notifyListeners();
   }
 
-  /**
-   * Sets individual EQ Band gain (-12dB to +12dB) and persists.
-   */
   public setEqGain(bandIndex: number, gainDb: number): void {
     if (bandIndex < 0 || bandIndex >= EQ_FREQUENCIES.length) return;
     const clamped = Math.max(-12, Math.min(12, gainDb));
@@ -642,9 +782,6 @@ class AudioEngine {
     this.notifyListeners();
   }
 
-  /**
-   * Applies an authentic Pioneer EQ Preset and persists.
-   */
   public applyEqPreset(presetId: string): void {
     const preset = PIONEER_EQ_PRESETS[presetId];
     if (!preset) return;
@@ -662,9 +799,6 @@ class AudioEngine {
     this.notifyListeners();
   }
 
-  /**
-   * Applies complete 7-band EQ settings array instantly and persists.
-   */
   public applyEqSettings(gains: number[], presetName = 'CUSTOM'): void {
     this.state.currentPreset = presetName;
     this.state.eqGains = [...gains];
@@ -700,6 +834,7 @@ class AudioEngine {
 
   public setLoudness(enabled: boolean): void {
     this.state.loudness = enabled;
+    this.saveStateToStorage();
     if (this.ctx && this.loudnessFilter) {
       this.loudnessFilter.gain.setValueAtTime(enabled ? 4 : 0, this.ctx.currentTime);
     }
@@ -708,13 +843,15 @@ class AudioEngine {
 
   /**
    * Returns normalized frequency bins (0.0 to 1.0) for visualizers.
+   * Uses real FFT AnalyserNode data for local files and CORS-enabled streams;
+   * falls back to procedural simulation ONLY for CORS-restricted radio streams.
    */
   public getVisualizerData(binCount = 16): number[] {
-    if (!this.state.isPlaying) {
+    if (!this.state.isPlaying || !this.state.isPowerOn) {
       return new Array(binCount).fill(0);
     }
 
-    if (this.analyserNode) {
+    if (this.analyserNode && !this.currentStreamCorsFailed) {
       const dataArray = new Uint8Array(this.analyserNode.frequencyBinCount);
       this.analyserNode.getByteFrequencyData(dataArray);
 
@@ -723,7 +860,7 @@ class AudioEngine {
         totalEnergy += dataArray[i];
       }
 
-      if (totalEnergy > 5) {
+      if (totalEnergy > 5 || this.state.source === 'local') {
         const step = Math.max(1, Math.floor(dataArray.length / binCount));
         const result: number[] = [];
 
@@ -742,7 +879,7 @@ class AudioEngine {
       }
     }
 
-    // High-precision fallback visualizer simulation
+    // Fallback visualizer simulation ONLY when stream is CORS-restricted
     const time = Date.now() * 0.006;
     const fallback: number[] = [];
 
@@ -750,7 +887,7 @@ class AudioEngine {
       const freqFactor = (i + 1) * 0.7;
       const wave1 = Math.sin(time * 1.4 + freqFactor) * 0.35 + 0.35;
       const wave2 = Math.cos(time * 2.1 + i * 0.5) * 0.25 + 0.25;
-      const noise = (Math.random() * 0.15);
+      const noise = Math.random() * 0.15;
       const bassWeight = i < 4 ? 0.3 : i < 8 ? 0.15 : 0;
       const val = Math.max(0.1, Math.min(1.0, wave1 + wave2 + noise + bassWeight));
       fallback.push(val);
@@ -790,7 +927,12 @@ class AudioEngine {
       this.notifyListeners();
     });
 
+    this.audioElement.addEventListener('pause', () => {
+      this.stopProgressTracking();
+    });
+
     this.audioElement.addEventListener('ended', () => {
+      this.stopProgressTracking();
       this.state.isPlaying = false;
       this.notifyListeners();
       this.onEndedCallbacks.forEach((cb) => {
@@ -803,23 +945,45 @@ class AudioEngine {
     });
 
     this.audioElement.addEventListener('error', (e) => {
+      // If a live radio stream fails with crossOrigin="anonymous", seamlessly retry without CORS
+      if (
+        this.state.source === 'radio' &&
+        this.activeRadioUrl &&
+        !this.currentStreamCorsFailed &&
+        !this.corsRetryInFlight &&
+        this.audioElement.hasAttribute('crossorigin')
+      ) {
+        void this.retryRadioWithoutCors(this.activeRadioUrl);
+        return;
+      }
+
       console.warn('Audio element error:', e);
+      this.stopProgressTracking();
       this.state.isPlaying = false;
       this.notifyListeners();
     });
   }
 
   private startProgressTracking(): void {
-    if (this.animFrameId) cancelAnimationFrame(this.animFrameId);
+    this.stopProgressTracking();
 
     const update = () => {
-      if (this.state.isPlaying) {
-        this.state.currentTime = this.audioElement.currentTime;
-        this.state.duration = isNaN(this.audioElement.duration) ? 0 : this.audioElement.duration;
+      if (this.audioElement.paused || !this.state.isPlaying) {
+        this.stopProgressTracking();
+        return;
       }
+      this.state.currentTime = this.audioElement.currentTime;
+      this.state.duration = isNaN(this.audioElement.duration) ? 0 : this.audioElement.duration;
       this.animFrameId = requestAnimationFrame(update);
     };
     this.animFrameId = requestAnimationFrame(update);
+  }
+
+  private stopProgressTracking(): void {
+    if (this.animFrameId !== null) {
+      cancelAnimationFrame(this.animFrameId);
+      this.animFrameId = null;
+    }
   }
 }
 

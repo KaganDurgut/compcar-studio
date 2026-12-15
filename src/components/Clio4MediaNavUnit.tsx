@@ -63,9 +63,10 @@ export const Clio4MediaNavUnit: React.FC<Clio4MediaNavUnitProps> = ({
   const [currentScreen, setCurrentScreen] = useState<MediaNavScreen>(
     initialAudio.source === 'local' ? 'media' : 'radio'
   );
-  const [selectedStationIndex, setSelectedStationIndex] = useState(0);
   const [currentTimeStr, setCurrentTimeStr] = useState<string>('12:00');
   const [imgError, setImgError] = useState(false);
+
+  const selectedStationIndex = audioState.currentStationIndex;
 
   const progressBarRef = useRef<HTMLDivElement>(null);
 
@@ -90,7 +91,6 @@ export const Clio4MediaNavUnit: React.FC<Clio4MediaNavUnitProps> = ({
   useEffect(() => {
     const unsub = audioEngine.subscribe((s) => {
       setAudioState(s);
-      setImgError(false);
       if (s.source === 'local') {
         setLastMediaSourceScreen('media');
       } else if (s.source === 'radio') {
@@ -100,10 +100,14 @@ export const Clio4MediaNavUnit: React.FC<Clio4MediaNavUnitProps> = ({
     return () => unsub();
   }, []);
 
+  // Reset image error ONLY when coverArtUrl changes (never on every timeupdate)
+  useEffect(() => {
+    setImgError(false);
+  }, [audioState.coverArtUrl]);
+
   const handleSelectStation = (index: number) => {
-    setSelectedStationIndex(index);
-    const station = RADIO_STATIONS[index];
-    audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+    if (!isPowerOn) return;
+    audioEngine.selectStation(index);
     setLastMediaSourceScreen('radio');
   };
 

@@ -43,7 +43,7 @@ export const Clio3Unit: React.FC<Clio3UnitProps> = ({
   onTogglePower,
 }) => {
   const [audioState, setAudioState] = useState<AudioEngineState>(audioEngine.getState());
-  const [selectedStationIndex, setSelectedStationIndex] = useState(0);
+  const selectedStationIndex = audioState.currentStationIndex;
   const [isTapeLoaded, setIsTapeLoaded] = useState(false);
   const [currentTimeStr, setCurrentTimeStr] = useState('14:35');
   const [externalTemp, setExternalTemp] = useState('22°C');
@@ -72,17 +72,13 @@ export const Clio3Unit: React.FC<Clio3UnitProps> = ({
   }, []);
 
   const handleNextStation = () => {
-    const nextIdx = (selectedStationIndex + 1) % RADIO_STATIONS.length;
-    setSelectedStationIndex(nextIdx);
-    const station = RADIO_STATIONS[nextIdx];
-    audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+    if (!isPowerOn) return;
+    audioEngine.nextStation();
   };
 
   const handlePrevStation = () => {
-    const prevIdx = (selectedStationIndex - 1 + RADIO_STATIONS.length) % RADIO_STATIONS.length;
-    setSelectedStationIndex(prevIdx);
-    const station = RADIO_STATIONS[prevIdx];
-    audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+    if (!isPowerOn) return;
+    audioEngine.prevStation();
   };
 
   const handleNext = () => {
@@ -283,10 +279,9 @@ export const Clio3Unit: React.FC<Clio3UnitProps> = ({
               <button
                 key={presetNum}
                 onClick={() => {
+                  if (!isPowerOn) return;
                   if (RADIO_STATIONS[idx]) {
-                    setSelectedStationIndex(idx);
-                    const st = RADIO_STATIONS[idx];
-                    audioEngine.playRadioStream(st.streamUrl, st.name, st.frequency);
+                    audioEngine.selectStation(idx);
                   }
                 }}
                 className={`h-8 rounded-lg font-mono text-xs font-bold border transition-all flex items-center justify-center shadow-sm ${

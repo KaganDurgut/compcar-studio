@@ -44,7 +44,7 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
   onTogglePower,
 }) => {
   const [audioState, setAudioState] = useState<AudioEngineState>(audioEngine.getState());
-  const [selectedStationIndex, setSelectedStationIndex] = useState(0);
+  const selectedStationIndex = audioState.currentStationIndex;
   const [activeMode, setActiveMode] = useState<'RADIO' | 'MEDIA'>('RADIO');
 
   useEffect(() => {
@@ -60,18 +60,14 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
   }, []);
 
   const handleNextStation = () => {
-    const nextIdx = (selectedStationIndex + 1) % RADIO_STATIONS.length;
-    setSelectedStationIndex(nextIdx);
-    const station = RADIO_STATIONS[nextIdx];
-    audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+    if (!isPowerOn) return;
+    audioEngine.nextStation();
     setActiveMode('RADIO');
   };
 
   const handlePrevStation = () => {
-    const prevIdx = (selectedStationIndex - 1 + RADIO_STATIONS.length) % RADIO_STATIONS.length;
-    setSelectedStationIndex(prevIdx);
-    const station = RADIO_STATIONS[prevIdx];
-    audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+    if (!isPowerOn) return;
+    audioEngine.prevStation();
     setActiveMode('RADIO');
   };
 
@@ -285,9 +281,9 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
           <div className="grid grid-cols-4 gap-2">
             <button
               onClick={() => {
+                if (!isPowerOn) return;
                 setActiveMode('RADIO');
-                const st = RADIO_STATIONS[selectedStationIndex];
-                audioEngine.playRadioStream(st.streamUrl, st.name, st.frequency);
+                audioEngine.selectStation(selectedStationIndex);
               }}
               className={`h-9 rounded-lg font-mono text-xs font-bold border transition-all flex items-center justify-center gap-1 shadow-sm ${
                 activeMode === 'RADIO'
@@ -337,11 +333,10 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
               <button
                 key={num}
                 onClick={() => {
+                  if (!isPowerOn) return;
                   if (RADIO_STATIONS[i]) {
-                    setSelectedStationIndex(i);
                     setActiveMode('RADIO');
-                    const st = RADIO_STATIONS[i];
-                    audioEngine.playRadioStream(st.streamUrl, st.name, st.frequency);
+                    audioEngine.selectStation(i);
                   }
                 }}
                 className={`h-8 rounded-lg font-mono text-xs font-bold border transition-all flex items-center justify-center ${

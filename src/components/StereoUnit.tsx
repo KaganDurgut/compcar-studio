@@ -42,7 +42,7 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
   const [audioState, setAudioState] = useState<AudioEngineState>(audioEngine.getState());
   const [illumination, setIllumination] = useState<'white' | 'blue'>('white');
   const [displayMode, setDisplayMode] = useState<'spectrum' | 'level' | 'clock'>('spectrum');
-  const [selectedStationIndex, setSelectedStationIndex] = useState(0);
+  const selectedStationIndex = audioState.currentStationIndex;
 
   // 16-Band Dynamic Visualizer Spectrum Bins
   const [visualizerBins, setVisualizerBins] = useState<number[]>(new Array(16).fill(0));
@@ -73,17 +73,13 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
   }, [audioState.isPlaying, isPowerOn]);
 
   const handleNextStation = () => {
-    const nextIdx = (selectedStationIndex + 1) % RADIO_STATIONS.length;
-    setSelectedStationIndex(nextIdx);
-    const station = RADIO_STATIONS[nextIdx];
-    audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+    if (!isPowerOn) return;
+    audioEngine.nextStation();
   };
 
   const handlePrevStation = () => {
-    const prevIdx = (selectedStationIndex - 1 + RADIO_STATIONS.length) % RADIO_STATIONS.length;
-    setSelectedStationIndex(prevIdx);
-    const station = RADIO_STATIONS[prevIdx];
-    audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+    if (!isPowerOn) return;
+    audioEngine.prevStation();
   };
 
   const handleNext = () => {
@@ -445,8 +441,8 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
         <div className="flex items-center gap-2">
           <button
             onClick={() => {
-              const station = RADIO_STATIONS[selectedStationIndex];
-              audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+              if (!isPowerOn) return;
+              audioEngine.selectStation(selectedStationIndex);
             }}
             className="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-zinc-300 hover:text-white text-[10px] font-mono flex items-center gap-1 shadow-sm transition-all"
           >

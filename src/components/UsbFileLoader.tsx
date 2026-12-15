@@ -147,7 +147,10 @@ export const UsbFileLoader: React.FC<UsbFileLoaderProps> = ({
             <span>YÜKLENEN PARÇALAR ({playlist.length})</span>
             {playlist.length > 0 && (
               <button
-                onClick={() => onPlaylistUpdate([])}
+                onClick={() => {
+                  audioEngine.revokeTrackUrls(playlist);
+                  onPlaylistUpdate([]);
+                }}
                 className="text-rose-400 hover:text-rose-300 text-[11px]"
               >
                 Listeyi Temizle

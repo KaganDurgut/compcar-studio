@@ -47,7 +47,7 @@ export const FiatEgeaUnit: React.FC<FiatEgeaUnitProps> = ({
   onTogglePower,
 }) => {
   const [audioState, setAudioState] = useState<AudioEngineState>(audioEngine.getState());
-  const [selectedStationIndex, setSelectedStationIndex] = useState(0);
+  const selectedStationIndex = audioState.currentStationIndex;
   const [activeTab, setActiveTab] = useState<'RADIO' | 'MEDIA' | 'MORE'>('RADIO');
   const [isConsoleDrawerOpen, setIsConsoleDrawerOpen] = useState(false);
 
@@ -64,18 +64,14 @@ export const FiatEgeaUnit: React.FC<FiatEgeaUnitProps> = ({
   }, []);
 
   const handleNextStation = () => {
-    const nextIdx = (selectedStationIndex + 1) % RADIO_STATIONS.length;
-    setSelectedStationIndex(nextIdx);
-    const station = RADIO_STATIONS[nextIdx];
-    audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+    if (!isPowerOn) return;
+    audioEngine.nextStation();
     setActiveTab('RADIO');
   };
 
   const handlePrevStation = () => {
-    const prevIdx = (selectedStationIndex - 1 + RADIO_STATIONS.length) % RADIO_STATIONS.length;
-    setSelectedStationIndex(prevIdx);
-    const station = RADIO_STATIONS[prevIdx];
-    audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+    if (!isPowerOn) return;
+    audioEngine.prevStation();
     setActiveTab('RADIO');
   };
 
@@ -245,9 +241,9 @@ export const FiatEgeaUnit: React.FC<FiatEgeaUnitProps> = ({
                     <button
                       key={st.id}
                       onClick={() => {
-                        setSelectedStationIndex(i);
+                        if (!isPowerOn) return;
                         setActiveTab('RADIO');
-                        audioEngine.playRadioStream(st.streamUrl, st.name, st.frequency);
+                        audioEngine.selectStation(i);
                       }}
                       className={`p-1.5 rounded-lg border text-center transition-all ${
                         selectedStationIndex === i && activeTab === 'RADIO'
@@ -290,9 +286,9 @@ export const FiatEgeaUnit: React.FC<FiatEgeaUnitProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={() => {
+                if (!isPowerOn) return;
                 setActiveTab('RADIO');
-                const st = RADIO_STATIONS[selectedStationIndex];
-                audioEngine.playRadioStream(st.streamUrl, st.name, st.frequency);
+                audioEngine.selectStation(selectedStationIndex);
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all flex items-center gap-1.5 ${
                 activeTab === 'RADIO'

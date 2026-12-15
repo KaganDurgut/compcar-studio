@@ -44,7 +44,7 @@ export const BmwBusinessUnit: React.FC<BmwBusinessUnitProps> = ({
   onTogglePower,
 }) => {
   const [audioState, setAudioState] = useState<AudioEngineState>(audioEngine.getState());
-  const [selectedStationIndex, setSelectedStationIndex] = useState(0);
+  const selectedStationIndex = audioState.currentStationIndex;
   const [activeBand, setActiveBand] = useState<'FM1' | 'FM2' | 'AM'>('FM1');
   const [isCdActive, setIsCdActive] = useState(false);
 
@@ -75,17 +75,13 @@ export const BmwBusinessUnit: React.FC<BmwBusinessUnitProps> = ({
   }, [audioState.isPlaying, isPowerOn]);
 
   const handleNextStation = () => {
-    const nextIdx = (selectedStationIndex + 1) % RADIO_STATIONS.length;
-    setSelectedStationIndex(nextIdx);
-    const station = RADIO_STATIONS[nextIdx];
-    audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+    if (!isPowerOn) return;
+    audioEngine.nextStation();
   };
 
   const handlePrevStation = () => {
-    const prevIdx = (selectedStationIndex - 1 + RADIO_STATIONS.length) % RADIO_STATIONS.length;
-    setSelectedStationIndex(prevIdx);
-    const station = RADIO_STATIONS[prevIdx];
-    audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+    if (!isPowerOn) return;
+    audioEngine.prevStation();
   };
 
   const handleNext = () => {
@@ -105,18 +101,17 @@ export const BmwBusinessUnit: React.FC<BmwBusinessUnitProps> = ({
   };
 
   const handleSelectPreset = (index: number) => {
-    setSelectedStationIndex(index);
-    const station = RADIO_STATIONS[index % RADIO_STATIONS.length];
-    audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+    if (!isPowerOn) return;
+    audioEngine.selectStation(index);
     setIsCdActive(false);
   };
 
   const handleToggleMode = () => {
+    if (!isPowerOn) return;
     if (audioState.source === 'radio') {
       onOpenLoader();
     } else {
-      const station = RADIO_STATIONS[selectedStationIndex];
-      audioEngine.playRadioStream(station.streamUrl, station.name, station.frequency);
+      audioEngine.selectStation(selectedStationIndex);
     }
   };
 
