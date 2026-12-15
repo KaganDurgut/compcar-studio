@@ -13,19 +13,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   closeWindow: () => ipcRenderer.send('window-close'),
   pinWindow: (isPinned) => ipcRenderer.send('window-pin', isPinned),
 
-  // Mode Switching
-  setDesktopMode: () => ipcRenderer.send('set-desktop-mode'),
-  setWidgetMode: (deckId) => ipcRenderer.send('set-widget-mode', deckId),
-
-  // Native Click-Through for Widget Mode
-  setIgnoreMouseEvents: (ignore, options) => {
-    ipcRenderer.send('set-ignore-mouse-events', ignore, options);
+  // Fullscreen Showcase Mode
+  setFullScreen: (isFull) => ipcRenderer.send('window-set-fullscreen', isFull),
+  isFullScreen: () => ipcRenderer.invoke('window-is-fullscreen'),
+  onFullScreenChange: (callback) => {
+    const listener = (_event, isFull) => callback(Boolean(isFull));
+    ipcRenderer.on('fullscreen-changed', listener);
+    return () => {
+      ipcRenderer.removeListener('fullscreen-changed', listener);
+    };
   },
-
-  // Anti-Drift Smooth Dragging
-  startDrag: (clientCoords) => ipcRenderer.send('start-drag', clientCoords),
-  dragMove: () => ipcRenderer.send('drag-move'),
-  endDrag: () => ipcRenderer.send('end-drag'),
 
   // Native File Dialogs
   selectAudioFiles: () => ipcRenderer.invoke('select-audio-files'),

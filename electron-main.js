@@ -1,9 +1,9 @@
 /**
  * CompCar Studio - Electron Main Process
- * Advanced Car Stereo Simulator & Audio Player
+ * Clean Normal Desktop Window + Fullscreen Showcase Mode Architecture
  */
 
-import { app, BrowserWindow, ipcMain, screen, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog } from 'electron';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -12,32 +12,18 @@ const __dirname = path.dirname(__filename);
 
 let mainWindow = null;
 
-// Exact Widget Mode Dimensions per Deck specification (1:1 match with component CSS)
-export const DECK_WIDGET_BOUNDS = {
-  pioneer: { width: 780, height: 260 },
-  clio3: { width: 440, height: 490 },
-  clio4: { width: 780, height: 580 },
-  vwpolo: { width: 680, height: 540 },
-  fiategea: { width: 780, height: 580 },
-  bmwbusiness: { width: 780, height: 260 },
-  mercedes10: { width: 780, height: 260 },
-};
-
-const DESKTOP_BOUNDS = { width: 1140, height: 780 };
+const DESKTOP_BOUNDS = { width: 1180, height: 800 };
 
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: DESKTOP_BOUNDS.width,
     height: DESKTOP_BOUNDS.height,
-    minWidth: 440,
-    minHeight: 240,
-    resizable: false,
-    maximizable: false,
+    minWidth: 960,
+    minHeight: 680,
+    resizable: true,
+    maximizable: true,
     frame: false,
-    transparent: true,
-    thickFrame: false, // Windows 10/11 sahte donanım kenarlığını tamamen kaldırır
-    hasShadow: false,   // Saydam pencerelerdeki dikdörtgen gölge kutusunu siler
-    backgroundColor: '#00000000',
+    backgroundColor: '#050507',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -58,24 +44,35 @@ function createWindow() {
     mainWindow.loadFile(indexPath);
   }
 
-  // Pencere render edilince göster
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
   });
 
-  // Güvenlik emniyeti: 1.5 sn içinde tetiklenmezse zorla ekrana bas
   setTimeout(() => {
     if (mainWindow && !mainWindow.isVisible()) {
       mainWindow.show();
     }
   }, 1500);
 
+  // Sync OS / F11 fullscreen state with renderer
+  mainWindow.on('enter-full-screen', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('fullscreen-changed', true);
+    }
+  });
+
+  mainWindow.on('leave-full-screen', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('fullscreen-changed', false);
+    }
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
 }
 
-// Single instance kilidi
+// Single instance lock
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   app.quit();
@@ -102,7 +99,7 @@ app.on('window-all-closed', () => {
   }
 });
 
-// IPC: Pencere Kontrolleri
+// IPC: Window Controls
 ipcMain.on('window-minimize', () => {
   if (mainWindow) mainWindow.minimize();
 });
@@ -111,71 +108,24 @@ ipcMain.on('window-close', () => {
   if (mainWindow) mainWindow.close();
 });
 
-ipcMain.on('window-pin', (event, isPinned) => {
+ipcMain.on('window-pin', (_event, isPinned) => {
   if (mainWindow) {
-    mainWindow.setAlwaysOnTop(isPinned, 'screen-saver');
+    mainWindow.setAlwaysOnTop(Boolean(isPinned), 'screen-saver');
   }
 });
 
-// IPC: Desktop Modu (1140x780 kilitli)
-ipcMain.on('set-desktop-mode', () => {
-  if (!mainWindow) return;
-  mainWindow.setResizable(true);
-  mainWindow.setMinimumSize(440, 240);
-  mainWindow.setSize(DESKTOP_BOUNDS.width, DESKTOP_BOUNDS.height);
-  mainWindow.setResizable(false);
-  mainWindow.setMaximizable(false);
-  mainWindow.center();
-  mainWindow.setAlwaysOnTop(false);
-  mainWindow.setIgnoreMouseEvents(false);
+// IPC: Fullscreen Showcase Mode
+ipcMain.on('window-set-fullscreen', (_event, isFull) => {
+  if (mainWindow) {
+    mainWindow.setFullScreen(Boolean(isFull));
+  }
 });
 
-// IPC: Floating Widget Modu
-ipcMain.on('set-widget-mode', (event, deckId) => {
-  if (!mainWindow) return;
-  const bounds = DECK_WIDGET_BOUNDS[deckId] || DECK_WIDGET_BOUNDS.pioneer;
-  mainWindow.setResizable(true);
-  mainWindow.setMinimumSize(440, 240);
-  mainWindow.setSize(bounds.width, bounds.height);
-  mainWindow.setResizable(false);
-  mainWindow.setMaximizable(false);
-  mainWindow.setAlwaysOnTop(true, 'screen-saver');
+ipcMain.handle('window-is-fullscreen', () => {
+  return mainWindow ? mainWindow.isFullScreen() : false;
 });
 
-// IPC: Saydam Alan Tıklama Geçirgenliği
-ipcMain.on('set-ignore-mouse-events', (event, ignore, options) => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) return;
-  win.setIgnoreMouseEvents(ignore, { forward: true, ...(options || {}) });
-});
-
-// IPC: Hassas Pencere Sürükleme (Anti-Drift)
-let dragOffset = null;
-
-ipcMain.on('start-drag', (event, clientCoords) => {
-  if (!mainWindow) return;
-  const cursor = screen.getCursorScreenPoint();
-  const [winX, winY] = mainWindow.getPosition();
-  dragOffset = {
-    x: cursor.x - winX,
-    y: cursor.y - winY,
-  };
-});
-
-ipcMain.on('drag-move', () => {
-  if (!mainWindow || !dragOffset) return;
-  const cursor = screen.getCursorScreenPoint();
-  mainWindow.setPosition(
-    Math.round(cursor.x - dragOffset.x),
-    Math.round(cursor.y - dragOffset.y)
-  );
-});
-
-ipcMain.on('end-drag', () => {
-  dragOffset = null;
-});
-
-// IPC: Dosya & Klasör Seçici
+// IPC: Native File & Folder Dialogs
 ipcMain.handle('select-audio-files', async () => {
   if (!mainWindow) return [];
   const result = await dialog.showOpenDialog(mainWindow, {
