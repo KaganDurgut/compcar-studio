@@ -1,24 +1,19 @@
 /**
- * CompCar Studio - Volkswagen Polo 6R RCD 310 / RCD 510 Component (680x540)
- * OEM Double-DIN Car Head Unit:
- * - Signature VW ruby-red button backlighting (#E51937) + high-contrast blue-white / negative B&W LCD.
- * - 3 clickable physical softkeys on each side of the wide LCD (FM, AM, MEDIA | SCAN, AS, TONE).
- * - Dual rotary encoders (Left: Power click + Volume drag/wheel; Right: Tune/Track drag/wheel + Play/Pause click).
- * - Active Prev (SkipBack) & Next (SkipForward) controls + 1–6 station presets.
- * - Authentic MEDIA check: shows "NO CD / NO USB" with direct loader button when no local track is active.
+ * CompCar Studio - Volkswagen RCD 310 OEM Component (720x480)
+ * True Factory VW Console Layout:
+ * - Matte VW anthracite housing: Top-left SOUND button, center slim chrome-accented CD slot, top-right EJECT button.
+ * - Center wide VW light-blue (#2B6CB0 / #3B82F6) backlit LCD with dark navy (#0A192F) pixel characters
+ *   (plus toggleable negative high-contrast black-white mode via MENU).
+ * - LCD middle row with clickable ◁ / ▷ arrows and bottom row with 6 station/function labels.
+ * - Authentic lower stack:
+ *   1. 6 slim horizontal physical softkeys (with white/red LED line) directly beneath the LCD.
+ *   2. 4 wide main function keys: [ RADIO | MEDIA | TP | MENU ].
+ *   3. Bottom chrome-ringed dual rotary knobs with VW ruby-red (#E51937) center rings flanking
+ *      [ ◁ SEEK / TRACK ▷ ] and [ ◁ FOLDER ▷ ].
  */
 
 import React, { useState, useEffect } from 'react';
-import {
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
-  Sliders,
-  Power,
-  FolderOpen,
-  Contrast,
-} from 'lucide-react';
+import { FolderOpen, Power } from 'lucide-react';
 import { audioEngine, AudioEngineState } from '../audio/audioEngine';
 import { RADIO_STATIONS } from '../data/constants';
 import { MarqueeText } from './MarqueeText';
@@ -41,21 +36,16 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
   onTogglePower,
 }) => {
   const [audioState, setAudioState] = useState<AudioEngineState>(audioEngine.getState());
-  const [activeMode, setActiveMode] = useState<'RADIO' | 'MEDIA'>('RADIO');
+  const [activeTab, setActiveTab] = useState<'RADIO' | 'MEDIA' | 'MENU'>('RADIO');
   const [activeBand, setActiveBand] = useState<'FM' | 'AM'>('FM');
+  const [tpEnabled, setTpEnabled] = useState(true);
   const [lcdTheme, setLcdTheme] = useState<'blue' | 'bw'>('blue');
-  const [asNotice, setAsNotice] = useState<string | null>(null);
 
   const selectedStationIndex = audioState.currentStationIndex;
 
   useEffect(() => {
     const unsub = audioEngine.subscribe((s) => {
       setAudioState(s);
-      if (s.source === 'local') {
-        setActiveMode('MEDIA');
-      } else if (s.source === 'radio') {
-        setActiveMode('RADIO');
-      }
     });
     return () => unsub();
   }, []);
@@ -66,7 +56,7 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
       if (onNextTrack) onNextTrack();
     } else {
       audioEngine.nextStation();
-      setActiveMode('RADIO');
+      setActiveTab('RADIO');
     }
   };
 
@@ -76,31 +66,40 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
       if (onPrevTrack) onPrevTrack();
     } else {
       audioEngine.prevStation();
-      setActiveMode('RADIO');
+      setActiveTab('RADIO');
     }
   };
 
-  const handleSelectBand = (band: 'FM' | 'AM') => {
+  const handleEject = () => {
     if (!isPowerOn) return;
-    setActiveBand(band);
-    setActiveMode('RADIO');
-    audioEngine.selectStation(selectedStationIndex);
+    if (audioState.source === 'local') {
+      setActiveTab('RADIO');
+      audioEngine.selectStation(selectedStationIndex);
+    } else {
+      onOpenLoader();
+    }
   };
 
-  const handleMediaSoftkey = () => {
+  const handleSoftkey = (index: number) => {
     if (!isPowerOn) return;
-    setActiveMode('MEDIA');
-    audioEngine.playDeckRotaryTick();
+    if (activeTab === 'MENU') {
+      if (index === 0) setLcdTheme((t) => (t === 'blue' ? 'bw' : 'blue'));
+      else if (index === 1) setActiveBand((b) => (b === 'FM' ? 'AM' : 'FM'));
+      else if (index === 2) audioEngine.setLoudness(!audioState.loudness);
+      else if (index === 3) audioEngine.setFmStatic(!audioState.fmStaticEnabled);
+      else if (index === 4) onOpenEqualizer();
+      else setActiveTab(audioState.source === 'local' ? 'MEDIA' : 'RADIO');
+      audioEngine.playDeckRotaryTick();
+      return;
+    }
+
+    if (RADIO_STATIONS[index]) {
+      setActiveTab('RADIO');
+      audioEngine.selectStation(index);
+    }
   };
 
-  const handleAutoStore = () => {
-    if (!isPowerOn) return;
-    audioEngine.playDeckRotaryTick();
-    setAsNotice('AS: 6 FM İSTASYON HAFIZAYA ALINDI');
-    setTimeout(() => setAsNotice(null), 2000);
-  };
-
-  // Left Rotary Encoder: Clean click toggles Power, vertical drag / wheel adjusts Volume
+  // Left Chrome-Ringed Rotary: Clean click toggles Power, drag / wheel adjusts Volume
   const handleLeftKnobMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
     const startY = e.clientY;
@@ -137,16 +136,16 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
     if (!isPowerOn) return;
     e.preventDefault();
     e.stopPropagation();
-    const currentVol = audioEngine.getState().volume;
+    const cur = audioEngine.getState().volume;
     const delta = e.deltaY < 0 ? 0.02 : -0.02;
-    const nextVol = Math.max(0, Math.min(1, Math.round((currentVol + delta) * 100) / 100));
-    if (nextVol !== currentVol) {
+    const nextVol = Math.max(0, Math.min(1, Math.round((cur + delta) * 100) / 100));
+    if (nextVol !== cur) {
       audioEngine.setVolume(nextVol);
       audioEngine.playDeckRotaryTick();
     }
   };
 
-  // Right Rotary Encoder: Drag/Wheel for Prev/Next, Clean click for Play/Pause
+  // Right Chrome-Ringed Rotary: Drag/Wheel for Prev/Next, Clean click for Play/Pause
   const handleRightKnobMouseDown = (e: React.MouseEvent) => {
     if (!isPowerOn) return;
     e.preventDefault();
@@ -190,434 +189,417 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
 
   const isBlueLcd = lcdTheme === 'blue';
 
+  const softkeyLabels =
+    activeTab === 'MENU'
+      ? [
+          isBlueLcd ? 'B/W LCD' : 'BLUE LCD',
+          `BAND:${activeBand}`,
+          audioState.loudness ? 'LOUD:ON' : 'LOUD:OFF',
+          audioState.fmStaticEnabled ? 'NOISE:ON' : 'NOISE:OF',
+          'EQ / DSP',
+          'BACK',
+        ]
+      : RADIO_STATIONS.slice(0, 6).map((st, idx) => `${idx + 1} ${st.logoText.slice(0, 5)}`);
+
   return (
     <div
-      className="w-[680px] min-w-[680px] max-w-[680px] h-[540px] bg-[#1c1e22] rounded-2xl border-4 border-[#2b2e35] shadow-[0_25px_60px_rgba(0,0,0,0.95)] p-4 flex flex-col justify-between select-none relative overflow-hidden"
+      className="w-[720px] min-w-[720px] max-w-[720px] h-[480px] bg-gradient-to-b from-[#23252a] via-[#1a1c20] to-[#131519] rounded-[20px] border-[4px] border-[#2e3138] shadow-[0_30px_70px_rgba(0,0,0,0.95)] px-6 py-4 flex flex-col justify-between select-none relative overflow-hidden font-sans"
       style={{
-        boxShadow: 'inset 0 2px 4px rgba(255,255,255,0.08), 0 20px 45px rgba(0,0,0,0.9)',
+        boxShadow:
+          'inset 0 1px 3px rgba(255,255,255,0.09), inset 0 -3px 8px rgba(0,0,0,0.85), 0 28px 65px rgba(0,0,0,0.94)',
       }}
     >
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:16px_16px] pointer-events-none" />
+      {/* Matte VW Anthracite Micro-Texture */}
+      <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.025)_1px,transparent_1px)] [background-size:6px_6px] pointer-events-none" />
 
       {/* ========================================================= */}
-      {/* 1. TOP SECTION: VW RCD 310/510 HEADER & CD SLOT           */}
+      {/* 1. TOP BAR: [SOUND] + SLIM CHROME CD SLOT + [EJECT]       */}
       {/* ========================================================= */}
-      <div className="relative z-10">
-        <div className="flex items-center justify-between px-2 mb-1.5">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-black tracking-widest text-zinc-200 font-sans">
-              VOLKSWAGEN
-            </span>
-            <span className="text-[10px] font-mono text-[#E51937] font-bold">RCD 310 / 510</span>
-          </div>
+      <div className="relative z-10 flex items-center justify-between gap-4">
+        <button
+          onClick={() => isPowerOn && onOpenEqualizer()}
+          className="h-7 px-3.5 rounded-[4px] bg-gradient-to-b from-[#2a2c32] to-[#191b1f] hover:from-[#32353d] border border-[#3a3d46] text-[10px] font-mono font-bold tracking-wider text-[#E51937] drop-shadow-[0_0_5px_rgba(229,25,55,0.5)] shadow cursor-pointer active:translate-y-[0.5px]"
+          title="Ses / Ekolayzer Ayarları (SOUND)"
+        >
+          SOUND
+        </button>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => isPowerOn && setLcdTheme(isBlueLcd ? 'bw' : 'blue')}
-              className="text-[9px] font-mono text-zinc-300 hover:text-white px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 flex items-center gap-1 cursor-pointer"
-              title="LCD Temasını Değiştir (Mavi-Beyaz / Negatif Siyah-Beyaz)"
-            >
-              <Contrast className="w-2.5 h-2.5 text-[#E51937]" />
-              <span>{isBlueLcd ? 'LCD: BLUE' : 'LCD: B/W'}</span>
-            </button>
-            <span className="text-[9px] font-mono tracking-widest text-zinc-500 uppercase px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800">
-              MP3 &bull; WMA &bull; AUX
-            </span>
-          </div>
-        </div>
-
-        {/* Clickable Horizontal CD Slot */}
+        {/* Center Slim Chrome-Accented Horizontal CD Slot */}
         <div
           onClick={() => isPowerOn && onOpenLoader()}
-          className="group w-full h-4 bg-zinc-950 rounded-full border border-zinc-700/80 hover:border-[#E51937]/80 transition-all cursor-pointer flex items-center justify-center relative shadow-inner overflow-hidden"
+          className="flex-1 h-[14px] bg-[#07080a] rounded-full border border-[#4a4f5c] shadow-[inset_0_2px_6px_rgba(0,0,0,0.98),0_1px_0_rgba(255,255,255,0.18)] cursor-pointer flex items-center justify-center group relative overflow-hidden"
           title="CD / USB Dosyası Yükle"
         >
-          <div className="w-full h-[2px] bg-zinc-800 group-hover:bg-[#E51937]/70 transition-colors" />
-          <span className="absolute text-[8px] font-mono text-zinc-600 group-hover:text-zinc-200 tracking-widest uppercase transition-colors">
-            INSERT CD / MP3 DISC
-          </span>
+          <div className="w-[92%] h-[2px] bg-gradient-to-r from-transparent via-zinc-400/50 to-transparent group-hover:via-[#E51937]/80 transition-colors" />
         </div>
+
+        <button
+          onClick={handleEject}
+          className="h-7 px-3.5 rounded-[4px] bg-gradient-to-b from-[#2a2c32] to-[#191b1f] hover:from-[#32353d] border border-[#3a3d46] text-[10px] font-mono font-bold tracking-wider text-[#E51937] drop-shadow-[0_0_5px_rgba(229,25,55,0.5)] shadow cursor-pointer active:translate-y-[0.5px]"
+          title="CD Çıkar / Yükle (EJECT)"
+        >
+          &#x23CF; EJECT
+        </button>
       </div>
 
       {/* ========================================================= */}
-      {/* 2. CENTER: 3 LEFT SOFTKEYS + WIDE VW LCD + 3 RIGHT SOFTKEYS */}
+      {/* 2. ICONIC VW LIGHT-BLUE (#2B6CB0/#3B82F6) WIDE LCD SCREEN */}
       {/* ========================================================= */}
-      <div className="relative z-10 flex items-stretch gap-2.5 h-[250px] my-1">
-        {/* Left Physical Softkeys (FM, AM, MEDIA) */}
-        <div className="w-[62px] flex flex-col justify-between py-2 shrink-0">
-          <button
-            onClick={() => handleSelectBand('FM')}
-            className={`h-14 rounded-lg font-mono text-[11px] font-bold border transition-all flex flex-col items-center justify-center cursor-pointer ${
-              activeMode === 'RADIO' && activeBand === 'FM'
-                ? 'bg-zinc-900 text-[#E51937] border-[#E51937] shadow-[0_0_10px_rgba(229,25,55,0.4)]'
-                : 'bg-zinc-800/95 hover:bg-zinc-700 text-[#E51937]/80 border-zinc-700'
-            }`}
-            title="FM Radyo Bandı"
-          >
-            <span>FM</span>
-            <span className="w-3 h-0.5 bg-[#E51937] rounded-full mt-1 opacity-75" />
-          </button>
-
-          <button
-            onClick={() => handleSelectBand('AM')}
-            className={`h-14 rounded-lg font-mono text-[11px] font-bold border transition-all flex flex-col items-center justify-center cursor-pointer ${
-              activeMode === 'RADIO' && activeBand === 'AM'
-                ? 'bg-zinc-900 text-[#E51937] border-[#E51937] shadow-[0_0_10px_rgba(229,25,55,0.4)]'
-                : 'bg-zinc-800/95 hover:bg-zinc-700 text-[#E51937]/80 border-zinc-700'
-            }`}
-            title="AM Radyo Bandı"
-          >
-            <span>AM</span>
-            <span className="w-3 h-0.5 bg-[#E51937] rounded-full mt-1 opacity-75" />
-          </button>
-
-          <button
-            onClick={handleMediaSoftkey}
-            className={`h-14 rounded-lg font-mono text-[10px] font-bold border transition-all flex flex-col items-center justify-center cursor-pointer ${
-              activeMode === 'MEDIA'
-                ? 'bg-zinc-900 text-[#E51937] border-[#E51937] shadow-[0_0_10px_rgba(229,25,55,0.4)]'
-                : 'bg-zinc-800/95 hover:bg-zinc-700 text-[#E51937]/80 border-zinc-700'
-            }`}
-            title="CD / USB Medya"
-          >
-            <span>MEDIA</span>
-            <span className="w-3 h-0.5 bg-[#E51937] rounded-full mt-1 opacity-75" />
-          </button>
-        </div>
-
-        {/* Wide High-Contrast VW LCD Screen */}
+      <div className="relative z-10 p-[3px] rounded-xl bg-gradient-to-b from-zinc-400/50 via-zinc-700/60 to-zinc-900 shadow-lg my-1">
         <div
-          className={`flex-1 rounded-xl border-4 border-zinc-800 shadow-[inset_0_0_24px_rgba(0,0,0,0.85)] p-3 flex flex-col justify-between relative overflow-hidden ${
-            isBlueLcd ? 'bg-[#001342]' : 'bg-[#08090b]'
+          className={`w-full h-[182px] rounded-[9px] border-[3px] border-[#090b0f] p-3 flex flex-col justify-between relative overflow-hidden shadow-[inset_0_3px_18px_rgba(0,0,0,0.45)] ${
+            isBlueLcd
+              ? 'bg-gradient-to-b from-[#3B82F6] via-[#2B6CB0] to-[#235694] text-[#0A192F]'
+              : 'bg-[#07080b] text-zinc-100'
           }`}
         >
-          {/* LCD Backlight Glow & Dot Matrix */}
+          {/* Subtle LCD Matrix Grid */}
           <div
-            className={`absolute inset-0 pointer-events-none ${
-              isBlueLcd
-                ? 'bg-[radial-gradient(ellipse_at_center,rgba(37,99,235,0.45)_0%,rgba(2,6,23,0.92)_100%)]'
-                : 'bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.08)_0%,rgba(0,0,0,0.95)_100%)]'
-            }`}
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              backgroundImage: isBlueLcd
+                ? 'linear-gradient(rgba(10,25,47,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(10,25,47,0.08) 1px, transparent 1px)'
+                : 'linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px)',
+              backgroundSize: '3px 3px',
+            }}
           />
-          <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.04)_1px,transparent_1px)] bg-[size:3px_3px] pointer-events-none" />
 
           {isPowerOn ? (
             <>
-              {/* Top LCD Status Strip */}
+              {/* LCD Top Bar */}
               <div
-                className={`flex items-center justify-between font-mono text-[11px] z-10 border-b pb-1 ${
-                  isBlueLcd
-                    ? 'text-blue-200 border-blue-500/30'
-                    : 'text-zinc-200 border-zinc-700/80'
+                className={`relative z-10 flex items-center justify-between text-[11px] font-mono font-bold border-b pb-1 ${
+                  isBlueLcd ? 'border-[#0A192F]/35' : 'border-zinc-700'
                 }`}
               >
-                <div className="flex items-center gap-2">
-                  <span className="font-bold tracking-wider">
-                    {activeMode === 'RADIO' ? `${activeBand} 1` : 'CD / USB'}
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={`px-1.5 rounded-[2px] ${
+                      isBlueLcd ? 'bg-[#0A192F] text-[#93C5FD]' : 'bg-white text-black'
+                    }`}
+                  >
+                    {activeTab === 'MENU'
+                      ? 'SETUP'
+                      : activeTab === 'MEDIA'
+                      ? 'CD / USB'
+                      : `${activeBand} 1`}
                   </span>
-                  <span className="text-[9px] px-1 rounded bg-white/10 border border-white/20">
-                    TP
-                  </span>
-                  <span className="text-[9px] px-1 rounded bg-white/10 border border-white/20">
-                    RDS
-                  </span>
+                  {tpEnabled && <span>TP</span>}
+                  <span>RDS</span>
                 </div>
-
-                <div className="flex items-center gap-2.5 text-[10px]">
+                <div className="flex items-center gap-3">
                   <span>VOL {Math.round(audioState.volume * 35)}</span>
                   <span>EQ: {audioState.currentPreset}</span>
                 </div>
               </div>
 
-              {/* Center LCD Content with Clickable On-Screen Softkey Labels */}
-              <div className="flex-1 flex items-center justify-between z-10 py-1 gap-2">
-                {/* Left On-Screen Softkey Indicators */}
-                <div className="flex flex-col justify-between h-full text-[9px] font-mono text-left w-10 shrink-0">
-                  <button
-                    onClick={() => handleSelectBand('FM')}
-                    className={`px-1 py-0.5 rounded text-left cursor-pointer ${
-                      activeMode === 'RADIO' && activeBand === 'FM'
-                        ? 'bg-white text-black font-black'
-                        : 'text-white/70 hover:text-white'
-                    }`}
-                  >
-                    FM
-                  </button>
-                  <button
-                    onClick={() => handleSelectBand('AM')}
-                    className={`px-1 py-0.5 rounded text-left cursor-pointer ${
-                      activeMode === 'RADIO' && activeBand === 'AM'
-                        ? 'bg-white text-black font-black'
-                        : 'text-white/70 hover:text-white'
-                    }`}
-                  >
-                    AM
-                  </button>
-                  <button
-                    onClick={handleMediaSoftkey}
-                    className={`px-1 py-0.5 rounded text-left cursor-pointer ${
-                      activeMode === 'MEDIA'
-                        ? 'bg-white text-black font-black'
-                        : 'text-white/70 hover:text-white'
-                    }`}
-                  >
-                    MED
-                  </button>
-                </div>
+              {/* LCD Middle Row with ◁ / ▷ Arrows */}
+              <div className="relative z-10 flex-1 flex items-center justify-between gap-2 py-1">
+                <button
+                  onClick={handlePrev}
+                  className={`w-7 h-10 rounded flex items-center justify-center font-mono text-lg font-black cursor-pointer transition-opacity hover:opacity-100 opacity-75 ${
+                    isBlueLcd ? 'hover:bg-[#0A192F]/15' : 'hover:bg-white/10'
+                  }`}
+                  title="Önceki"
+                >
+                  ◁
+                </button>
 
-                {/* Center Info Block */}
-                <div className="flex-1 flex flex-col items-center justify-center text-center min-w-0 px-1">
-                  {asNotice ? (
-                    <div className="text-xs font-mono font-bold text-white bg-white/15 px-3 py-1.5 rounded border border-white/30">
-                      {asNotice}
-                    </div>
-                  ) : activeMode === 'RADIO' && audioState.source === 'radio' ? (
+                <div className="flex-1 flex flex-col items-center justify-center text-center min-w-0">
+                  {activeTab === 'MENU' ? (
                     <>
-                      <div className="text-2xl font-black font-mono tracking-tight text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.5)] w-full">
-                        <MarqueeText text={currentStation?.name || 'POWER FM'} />
+                      <div className="text-xl font-mono font-black tracking-widest">
+                        RCD 310 SETUP
                       </div>
-                      <div className="text-sm font-mono text-blue-200 mt-0.5 font-semibold">
-                        {displayFreq}
-                      </div>
-                      <div className="text-[11px] font-mono text-white/75 mt-1 w-full">
-                        <MarqueeText text={currentStation?.rdsText || 'RDS RADIO BROADCAST'} />
+                      <div className="text-[11px] font-mono font-bold opacity-85 mt-1">
+                        AŞAĞIDAKİ 6 SOFTKEY İLE AYARLARI SEÇİN
                       </div>
                     </>
-                  ) : activeMode === 'MEDIA' && audioState.source === 'local' ? (
+                  ) : activeTab === 'RADIO' && audioState.source === 'radio' ? (
                     <>
-                      <div className="text-xl font-black font-mono tracking-tight text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.45)] w-full">
+                      <div className="text-[28px] font-mono font-black tracking-tight leading-none w-full">
+                        <MarqueeText text={currentStation?.name || 'POWER FM'} />
+                      </div>
+                      <div className="text-sm font-mono font-bold mt-1">{displayFreq}</div>
+                      <div className="text-[10.5px] font-mono font-semibold opacity-80 mt-0.5 w-full">
+                        <MarqueeText text={currentStation?.rdsText || 'RDS BROADCAST'} />
+                      </div>
+                    </>
+                  ) : activeTab === 'MEDIA' && audioState.source === 'local' ? (
+                    <>
+                      <div className="text-[22px] font-mono font-black tracking-tight leading-tight w-full">
                         <MarqueeText text={audioState.trackTitle || 'Local Audio'} />
                       </div>
-                      <div className="text-xs font-mono text-blue-200 mt-0.5 w-full">
+                      <div className="text-xs font-mono font-bold opacity-85 mt-0.5 w-full">
                         <MarqueeText text={audioState.artist || 'Unknown Artist'} />
                       </div>
-                      <div className="text-[11px] font-mono text-white/75 mt-1">
-                        CD1 TR-{Math.floor(audioState.currentTime / 60)}:
+                      <div className="text-[11px] font-mono font-bold mt-1">
+                        TR 01 &bull; {Math.floor(audioState.currentTime / 60)}:
                         {String(Math.floor(audioState.currentTime % 60)).padStart(2, '0')} /{' '}
                         {Math.floor(audioState.duration / 60)}:
                         {String(Math.floor(audioState.duration % 60)).padStart(2, '0')}
                       </div>
                     </>
                   ) : (
-                    <div className="flex flex-col items-center gap-1.5">
-                      <div className="text-xl font-black font-mono tracking-widest text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">
+                    <div className="flex flex-col items-center gap-1">
+                      <div className="text-xl font-mono font-black tracking-widest">
                         NO CD / NO USB
                       </div>
-                      <span className="text-[10px] font-mono text-white/70">
-                        {activeMode === 'MEDIA'
-                          ? 'YÜKLÜ MEDYA BULUNAMADI'
-                          : 'PRESS [FM] OR LOAD MEDIA'}
-                      </span>
                       <button
                         onClick={onOpenLoader}
-                        className="mt-0.5 px-3 py-1 rounded bg-white/15 hover:bg-white/25 border border-white/40 text-white text-[10px] font-mono font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                        className={`mt-0.5 px-3 py-1 rounded text-[10px] font-mono font-bold flex items-center gap-1.5 cursor-pointer border ${
+                          isBlueLcd
+                            ? 'bg-[#0A192F] text-[#93C5FD] border-[#0A192F]'
+                            : 'bg-white/15 text-white border-white/40'
+                        }`}
                       >
                         <FolderOpen className="w-3 h-3" />
-                        <span>DOSYA YÜKLE</span>
+                        <span>MEDYA YÜKLE</span>
                       </button>
                     </div>
                   )}
                 </div>
 
-                {/* Right On-Screen Softkey Indicators */}
-                <div className="flex flex-col justify-between h-full text-[9px] font-mono text-right w-10 shrink-0">
-                  <button
-                    onClick={handleNext}
-                    className="px-1 py-0.5 rounded text-right text-white/70 hover:text-white cursor-pointer"
-                  >
-                    SCAN
-                  </button>
-                  <button
-                    onClick={handleAutoStore}
-                    className="px-1 py-0.5 rounded text-right text-white/70 hover:text-white cursor-pointer"
-                  >
-                    AS
-                  </button>
-                  <button
-                    onClick={onOpenEqualizer}
-                    className="px-1 py-0.5 rounded text-right text-white/70 hover:text-white cursor-pointer"
-                  >
-                    TONE
-                  </button>
-                </div>
+                <button
+                  onClick={handleNext}
+                  className={`w-7 h-10 rounded flex items-center justify-center font-mono text-lg font-black cursor-pointer transition-opacity hover:opacity-100 opacity-75 ${
+                    isBlueLcd ? 'hover:bg-[#0A192F]/15' : 'hover:bg-white/10'
+                  }`}
+                  title="Sonraki"
+                >
+                  ▷
+                </button>
               </div>
 
-              {/* Bottom 6 Clickable Preset Strip Inside LCD */}
+              {/* LCD Bottom Row: 6 Station / Function Labels */}
               <div
-                className={`grid grid-cols-6 gap-1 z-10 border-t pt-1 text-center font-mono text-[9.5px] ${
-                  isBlueLcd ? 'border-blue-500/30' : 'border-zinc-700/80'
+                className={`relative z-10 grid grid-cols-6 gap-1 border-t pt-1 font-mono text-[9.5px] font-bold text-center ${
+                  isBlueLcd ? 'border-[#0A192F]/35' : 'border-zinc-700'
                 }`}
               >
-                {RADIO_STATIONS.slice(0, 6).map((st, i) => (
-                  <button
-                    key={st.id}
-                    onClick={() => {
-                      setActiveMode('RADIO');
-                      audioEngine.selectStation(i);
-                    }}
-                    className={`truncate px-1 py-0.5 rounded cursor-pointer transition-colors ${
-                      selectedStationIndex === i && activeMode === 'RADIO' && audioState.source === 'radio'
-                        ? 'bg-white text-black font-black'
-                        : 'text-white/75 hover:bg-white/10'
-                    }`}
-                  >
-                    {i + 1}.{st.logoText.slice(0, 5)}
-                  </button>
-                ))}
+                {softkeyLabels.map((lbl, idx) => {
+                  const isActive =
+                    activeTab === 'RADIO' &&
+                    audioState.source === 'radio' &&
+                    selectedStationIndex === idx;
+                  return (
+                    <button
+                      key={idx}
+                      onClick={() => handleSoftkey(idx)}
+                      className={`truncate px-1 py-0.5 rounded-[2px] cursor-pointer ${
+                        isActive
+                          ? isBlueLcd
+                            ? 'bg-[#0A192F] text-[#93C5FD]'
+                            : 'bg-white text-black'
+                          : ''
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  );
+                })}
               </div>
             </>
           ) : (
-            <div className="flex-1 flex items-center justify-center z-10">
-              <span className="text-zinc-700 font-mono text-sm tracking-widest">
-                -- RCD 310 SYSTEM OFF --
+            <div className="flex-1 flex items-center justify-center bg-[#060911]">
+              <span className="text-zinc-700 font-mono text-xs tracking-[0.22em]">
+                -- VOLKSWAGEN RCD 310 OFF --
               </span>
             </div>
           )}
         </div>
-
-        {/* Right Physical Softkeys (SCAN, AS, TONE) */}
-        <div className="w-[62px] flex flex-col justify-between py-2 shrink-0">
-          <button
-            onClick={handleNext}
-            className="h-14 rounded-lg font-mono text-[10px] font-bold bg-zinc-800/95 hover:bg-zinc-700 text-[#E51937]/90 border border-zinc-700 hover:border-[#E51937]/70 transition-all flex flex-col items-center justify-center cursor-pointer"
-            title="İstasyon / Parça Tara (SCAN)"
-          >
-            <span>SCAN</span>
-            <span className="w-3 h-0.5 bg-[#E51937] rounded-full mt-1 opacity-75" />
-          </button>
-
-          <button
-            onClick={handleAutoStore}
-            className="h-14 rounded-lg font-mono text-[11px] font-bold bg-zinc-800/95 hover:bg-zinc-700 text-[#E51937]/90 border border-zinc-700 hover:border-[#E51937]/70 transition-all flex flex-col items-center justify-center cursor-pointer"
-            title="Otomatik Hafıza (AS)"
-          >
-            <span>AS</span>
-            <span className="w-3 h-0.5 bg-[#E51937] rounded-full mt-1 opacity-75" />
-          </button>
-
-          <button
-            onClick={() => isPowerOn && onOpenEqualizer()}
-            className="h-14 rounded-lg font-mono text-[10px] font-bold bg-zinc-800/95 hover:bg-zinc-700 text-[#E51937]/90 border border-zinc-700 hover:border-[#E51937]/70 transition-all flex flex-col items-center justify-center cursor-pointer"
-            title="Ses & Ekolayzer Ayarları (TONE)"
-          >
-            <span>TONE</span>
-            <span className="w-3 h-0.5 bg-[#E51937] rounded-full mt-1 opacity-75" />
-          </button>
-        </div>
       </div>
 
       {/* ========================================================= */}
-      {/* 3. BOTTOM: DUAL ROTARY KNOBS & RUBY-RED (#E51937) BUTTONS */}
+      {/* 3. AUTHENTIC RCD 310 LOWER BUTTON STACK                   */}
       {/* ========================================================= */}
-      <div className="relative z-10 flex items-center justify-between pt-1.5 border-t border-zinc-800/90">
-        {/* Left Large Rotary Knob (Power Click + Volume Drag/Wheel) */}
-        <div className="flex flex-col items-center gap-1">
+
+      {/* Row A: 6 Slim Horizontal Physical Softkeys with White/Red LED Line */}
+      <div className="relative z-10 grid grid-cols-6 gap-2">
+        {[0, 1, 2, 3, 4, 5].map((idx) => {
+          const isLit =
+            activeTab === 'RADIO' && audioState.source === 'radio' && selectedStationIndex === idx;
+          return (
+            <button
+              key={idx}
+              onClick={() => handleSoftkey(idx)}
+              className="h-[22px] rounded-[4px] bg-gradient-to-b from-[#2b2e35] to-[#17191d] hover:from-[#343841] border border-[#3c404a] flex items-center justify-center shadow cursor-pointer active:translate-y-[0.5px]"
+              title={softkeyLabels[idx]}
+            >
+              <span
+                className={`w-7 h-[3px] rounded-full transition-all ${
+                  isLit
+                    ? 'bg-[#E51937] shadow-[0_0_8px_#E51937]'
+                    : 'bg-zinc-200/75 shadow-[0_0_4px_rgba(255,255,255,0.4)]'
+                }`}
+              />
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Row B: 4 Wide Main Function Keys [ RADIO | MEDIA | TP | MENU ] */}
+      <div className="relative z-10 grid grid-cols-4 gap-2.5">
+        <button
+          onClick={() => {
+            if (!isPowerOn) return;
+            setActiveTab('RADIO');
+            audioEngine.selectStation(selectedStationIndex);
+          }}
+          className={`h-9 rounded-[5px] font-mono text-xs font-bold tracking-wider border shadow transition-all cursor-pointer ${
+            activeTab === 'RADIO'
+              ? 'bg-[#17181c] text-[#E51937] border-[#E51937]/80 shadow-[0_0_10px_rgba(229,25,55,0.3)]'
+              : 'bg-gradient-to-b from-[#292c33] to-[#181a1f] text-zinc-300 hover:text-[#E51937] border-[#3a3e48]'
+          }`}
+        >
+          RADIO
+        </button>
+
+        <button
+          onClick={() => {
+            if (!isPowerOn) return;
+            setActiveTab('MEDIA');
+            audioEngine.playDeckRotaryTick();
+          }}
+          className={`h-9 rounded-[5px] font-mono text-xs font-bold tracking-wider border shadow transition-all cursor-pointer ${
+            activeTab === 'MEDIA'
+              ? 'bg-[#17181c] text-[#E51937] border-[#E51937]/80 shadow-[0_0_10px_rgba(229,25,55,0.3)]'
+              : 'bg-gradient-to-b from-[#292c33] to-[#181a1f] text-zinc-300 hover:text-[#E51937] border-[#3a3e48]'
+          }`}
+        >
+          MEDIA
+        </button>
+
+        <button
+          onClick={() => isPowerOn && setTpEnabled((v) => !v)}
+          className={`h-9 rounded-[5px] font-mono text-xs font-bold tracking-wider border shadow transition-all cursor-pointer ${
+            tpEnabled
+              ? 'bg-[#17181c] text-[#E51937] border-[#E51937]/60'
+              : 'bg-gradient-to-b from-[#292c33] to-[#181a1f] text-zinc-400 border-[#3a3e48]'
+          }`}
+          title="Traffic Program (TP)"
+        >
+          TP
+        </button>
+
+        <button
+          onClick={() => {
+            if (!isPowerOn) return;
+            setActiveTab((prev) =>
+              prev === 'MENU' ? (audioState.source === 'local' ? 'MEDIA' : 'RADIO') : 'MENU'
+            );
+          }}
+          className={`h-9 rounded-[5px] font-mono text-xs font-bold tracking-wider border shadow transition-all cursor-pointer ${
+            activeTab === 'MENU'
+              ? 'bg-[#17181c] text-[#E51937] border-[#E51937]/80 shadow-[0_0_10px_rgba(229,25,55,0.3)]'
+              : 'bg-gradient-to-b from-[#292c33] to-[#181a1f] text-zinc-300 hover:text-[#E51937] border-[#3a3e48]'
+          }`}
+          title="RCD 310 Ayarlar Menüsü (LCD Tema, Bant, Loudness)"
+        >
+          MENU
+        </button>
+      </div>
+
+      {/* Row C: Dual Chrome-Ringed Red-Core Rotaries + [◁ SEEK/TRACK ▷] & [◁ FOLDER ▷] */}
+      <div className="relative z-10 flex items-center justify-between gap-4 pt-1">
+        {/* Left Chrome-Ringed Rotary (Power + Volume) */}
+        <div className="flex flex-col items-center gap-0.5">
           <div
             onMouseDown={handleLeftKnobMouseDown}
             onWheel={handleVolumeWheel}
-            className="w-16 h-16 rounded-full bg-gradient-to-tr from-zinc-900 via-zinc-800 to-zinc-700 border-2 border-zinc-500 shadow-lg cursor-ns-resize flex items-center justify-center relative hover:border-[#E51937] transition-colors"
+            className="w-[66px] h-[66px] rounded-full p-[3px] bg-gradient-to-b from-zinc-200 via-zinc-500 to-zinc-800 shadow-[0_6px_16px_rgba(0,0,0,0.9)] cursor-ns-resize flex items-center justify-center"
             style={{
               transform: `rotate(${(audioState.volume - 0.5) * 270}deg)`,
               transition: 'transform 0.05s ease-out',
             }}
-            title="Sürükle / Tekerlek: Ses | Tıkla: Güç (Aç / Kapat)"
+            title="Sürükle / Tekerlek: Ses | Tıkla: Güç"
           >
-            <div className="w-10 h-10 rounded-full bg-zinc-900 border border-zinc-700 flex items-center justify-center">
-              <Power
-                className={`w-4 h-4 transition-colors ${
-                  isPowerOn ? 'text-[#E51937] drop-shadow-[0_0_6px_#E51937]' : 'text-zinc-500'
-                }`}
-              />
+            <div className="w-full h-full rounded-full bg-[#15171b] flex items-center justify-center relative">
+              <div
+                className="w-[42px] h-[42px] rounded-full border-2 flex items-center justify-center"
+                style={{
+                  borderColor: isPowerOn ? '#E51937' : '#32353d',
+                  boxShadow: isPowerOn ? '0 0 10px rgba(229,25,55,0.65), inset 0 0 6px rgba(229,25,55,0.4)' : 'none',
+                }}
+              >
+                <Power className={`w-4 h-4 ${isPowerOn ? 'text-[#E51937]' : 'text-zinc-600'}`} />
+              </div>
             </div>
-            <div className="absolute top-1 w-1 h-2 bg-[#E51937] rounded-full pointer-events-none" />
           </div>
-          <span className="text-[9px] font-mono text-zinc-400">
-            VOL {Math.round(audioState.volume * 35)}
-          </span>
+          <span className="text-[8.5px] font-mono text-zinc-400">VOL / PWR</span>
         </div>
 
-        {/* Center Ruby-Red Backlit Transport + 1–6 Preset Bank */}
-        <div className="flex-1 mx-5 flex flex-col gap-2">
-          {/* Top Row: Prev, Play/Pause, Next, Setup/EQ */}
-          <div className="grid grid-cols-4 gap-2">
+        {/* Center Rocker Pair: [ ◁ SEEK / TRACK ▷ ] and [ ◁ FOLDER ▷ ] */}
+        <div className="flex-1 grid grid-cols-2 gap-4">
+          <div className="h-11 rounded-md bg-gradient-to-b from-[#282b32] to-[#17191d] border border-[#3a3e48] shadow grid grid-cols-3 items-center overflow-hidden">
             <button
               onClick={handlePrev}
-              className="h-9 rounded-lg font-mono text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-[#E51937] border border-zinc-600 hover:border-[#E51937]/70 flex items-center justify-center gap-1 shadow-sm transition-all cursor-pointer"
-              title={audioState.source === 'local' ? 'Önceki Parça' : 'Önceki İstasyon'}
+              className="h-full font-mono text-sm font-bold text-[#E51937] hover:bg-black/30 cursor-pointer"
+              title="Önceki Parça / İstasyon"
             >
-              <SkipBack className="w-3.5 h-3.5" />
-              <span>PREV</span>
+              ◁
             </button>
-
-            <button
-              onClick={() => isPowerOn && audioEngine.togglePlay()}
-              className="h-9 rounded-lg font-mono text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-[#E51937] border border-[#E51937]/70 shadow-[0_0_8px_rgba(229,25,55,0.25)] flex items-center justify-center gap-1 transition-all cursor-pointer"
-              title="Oynat / Duraklat"
-            >
-              {audioState.isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{audioState.isPlaying ? 'PAUSE' : 'PLAY'}</span>
-            </button>
-
+            <span className="text-[8.5px] font-mono font-bold text-zinc-300 text-center leading-tight pointer-events-none">
+              SEEK
+              <br />
+              TRACK
+            </span>
             <button
               onClick={handleNext}
-              className="h-9 rounded-lg font-mono text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-[#E51937] border border-zinc-600 hover:border-[#E51937]/70 flex items-center justify-center gap-1 shadow-sm transition-all cursor-pointer"
-              title={audioState.source === 'local' ? 'Sonraki Parça' : 'Sonraki İstasyon'}
+              className="h-full font-mono text-sm font-bold text-[#E51937] hover:bg-black/30 cursor-pointer"
+              title="Sonraki Parça / İstasyon"
             >
-              <span>NEXT</span>
-              <SkipForward className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              onClick={() => isPowerOn && onOpenEqualizer()}
-              className="h-9 rounded-lg font-mono text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-[#E51937] border border-zinc-600 flex items-center justify-center gap-1 shadow-sm transition-all cursor-pointer"
-              title="DSP / Ekolayzer"
-            >
-              <Sliders className="w-3.5 h-3.5 text-[#E51937]" />
-              <span>SETUP</span>
+              ▷
             </button>
           </div>
 
-          {/* Bottom Row: 1–6 Ruby-Red Backlit Preset Buttons */}
-          <div className="grid grid-cols-6 gap-2">
-            {[1, 2, 3, 4, 5, 6].map((num, i) => (
-              <button
-                key={num}
-                onClick={() => {
-                  if (!isPowerOn) return;
-                  if (RADIO_STATIONS[i]) {
-                    setActiveMode('RADIO');
-                    audioEngine.selectStation(i);
-                  }
-                }}
-                className={`h-8 rounded-lg font-mono text-xs font-bold border transition-all flex items-center justify-center cursor-pointer ${
-                  selectedStationIndex === i && activeMode === 'RADIO' && audioState.source === 'radio'
-                    ? 'bg-zinc-900 text-[#E51937] border-[#E51937] shadow-[0_0_8px_rgba(229,25,55,0.45)]'
-                    : 'bg-zinc-800 hover:bg-zinc-700 text-[#E51937]/80 border-zinc-600'
-                }`}
-              >
-                {num}
-              </button>
-            ))}
+          <div className="h-11 rounded-md bg-gradient-to-b from-[#282b32] to-[#17191d] border border-[#3a3e48] shadow grid grid-cols-3 items-center overflow-hidden">
+            <button
+              onClick={() => isPowerOn && onOpenLoader()}
+              className="h-full font-mono text-sm font-bold text-[#E51937] hover:bg-black/30 cursor-pointer"
+              title="Klasör / Medya Seç"
+            >
+              ◁
+            </button>
+            <button
+              onClick={() => isPowerOn && onOpenLoader()}
+              className="text-[9px] font-mono font-bold text-zinc-300 hover:text-white text-center cursor-pointer"
+              title="Klasör / Dosya Yükle"
+            >
+              FOLDER
+            </button>
+            <button
+              onClick={() => isPowerOn && onOpenLoader()}
+              className="h-full font-mono text-sm font-bold text-[#E51937] hover:bg-black/30 cursor-pointer"
+              title="Klasör / Medya Seç"
+            >
+              ▷
+            </button>
           </div>
         </div>
 
-        {/* Right Large Rotary Knob (Menu / Frequency / Track) */}
-        <div className="flex flex-col items-center gap-1">
+        {/* Right Chrome-Ringed Rotary (Tune / Select) */}
+        <div className="flex flex-col items-center gap-0.5">
           <div
             onMouseDown={handleRightKnobMouseDown}
             onWheel={handleRightKnobWheel}
-            className="w-16 h-16 rounded-full bg-gradient-to-tr from-zinc-900 via-zinc-800 to-zinc-700 border-2 border-zinc-500 shadow-lg cursor-pointer flex items-center justify-center group relative hover:border-[#E51937] transition-colors"
+            className="w-[66px] h-[66px] rounded-full p-[3px] bg-gradient-to-b from-zinc-200 via-zinc-500 to-zinc-800 shadow-[0_6px_16px_rgba(0,0,0,0.9)] cursor-pointer flex items-center justify-center"
             title="Sürükle / Tekerlek: Önceki/Sonraki | Tıkla: Oynat/Duraklat"
           >
-            <div className="w-10 h-10 rounded-full bg-zinc-900 border border-zinc-700 flex items-center justify-center">
-              {audioState.isPlaying ? (
-                <Pause className="w-4 h-4 text-[#E51937]" />
-              ) : (
-                <Play className="w-4 h-4 text-[#E51937]" />
-              )}
+            <div className="w-full h-full rounded-full bg-[#15171b] flex items-center justify-center">
+              <div
+                className="w-[42px] h-[42px] rounded-full border-2 flex items-center justify-center text-[9px] font-mono font-bold"
+                style={{
+                  borderColor: isPowerOn ? '#E51937' : '#32353d',
+                  color: isPowerOn ? '#E51937' : '#52525b',
+                  boxShadow: isPowerOn ? '0 0 10px rgba(229,25,55,0.65), inset 0 0 6px rgba(229,25,55,0.4)' : 'none',
+                }}
+              >
+                {audioState.isPlaying ? 'II' : 'OK'}
+              </div>
             </div>
           </div>
-          <span className="text-[9px] font-mono text-zinc-400">MENU / TUNE</span>
+          <span className="text-[8.5px] font-mono text-zinc-400">TUNE / SEL</span>
         </div>
       </div>
     </div>
