@@ -1,5 +1,7 @@
 {
   "name": "compcar-studio",
+  "description": "Retro & modern OEM car stereo simulator with Web Audio DSP engine and Electron Desktop/Widget mode.",
+  "author": "Kağan Durgut",
   "private": true,
   "version": "3.5.0",
   "type": "module",
