@@ -191,8 +191,8 @@ export const SUPPORTED_DECKS: Record<DeckId, DeckMeta> = {
     subtitle: 'Deep Royal Blue LCD Matrix & Ruby Buttons',
     year: '2011',
     type: 'OEM Double-DIN CD/MP3 (Locked 680px)',
-    width: 720,
-    height: 580,
+    width: 680,
+    height: 540,
     primaryColor: '#2563eb', // Royal Blue LCD + Red buttons
   },
   fiategea: {

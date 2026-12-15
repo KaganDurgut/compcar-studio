@@ -111,9 +111,7 @@ export const UsbFileLoader: React.FC<UsbFileLoaderProps> = ({
         <input
           ref={folderInputRef}
           type="file"
-          // @ts-expect-error directory attribute supported by chromium
           webkitdirectory=""
-          directory=""
           className="hidden"
           onChange={(e) => handleFilesChosen(e.target.files)}
         />

@@ -12,15 +12,15 @@ const __dirname = path.dirname(__filename);
 
 let mainWindow = null;
 
-// Exact Widget Mode Dimensions per Deck specification
+// Exact Widget Mode Dimensions per Deck specification (1:1 match with component CSS)
 export const DECK_WIDGET_BOUNDS = {
-  pioneer: { width: 730, height: 260 },
+  pioneer: { width: 780, height: 260 },
   clio3: { width: 440, height: 490 },
-  clio4: { width: 720, height: 520 },
-  vwpolo: { width: 680, height: 520 },
-  fiategea: { width: 720, height: 520 },
-  bmwbusiness: { width: 730, height: 250 },
-  mercedes10: { width: 730, height: 250 },
+  clio4: { width: 780, height: 580 },
+  vwpolo: { width: 680, height: 540 },
+  fiategea: { width: 780, height: 580 },
+  bmwbusiness: { width: 780, height: 260 },
+  mercedes10: { width: 780, height: 260 },
 };
 
 const DESKTOP_BOUNDS = { width: 1140, height: 780 };
@@ -30,7 +30,7 @@ function createWindow() {
     width: DESKTOP_BOUNDS.width,
     height: DESKTOP_BOUNDS.height,
     minWidth: 440,
-    minHeight: 260,
+    minHeight: 240,
     resizable: false,
     maximizable: false,
     frame: false,
@@ -40,7 +40,7 @@ function createWindow() {
     backgroundColor: '#00000000',
     show: false,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
@@ -120,9 +120,11 @@ ipcMain.on('window-pin', (event, isPinned) => {
 // IPC: Desktop Modu (1140x780 kilitli)
 ipcMain.on('set-desktop-mode', () => {
   if (!mainWindow) return;
+  mainWindow.setResizable(true);
+  mainWindow.setMinimumSize(440, 240);
+  mainWindow.setSize(DESKTOP_BOUNDS.width, DESKTOP_BOUNDS.height);
   mainWindow.setResizable(false);
   mainWindow.setMaximizable(false);
-  mainWindow.setSize(DESKTOP_BOUNDS.width, DESKTOP_BOUNDS.height);
   mainWindow.center();
   mainWindow.setAlwaysOnTop(false);
   mainWindow.setIgnoreMouseEvents(false);
@@ -132,9 +134,11 @@ ipcMain.on('set-desktop-mode', () => {
 ipcMain.on('set-widget-mode', (event, deckId) => {
   if (!mainWindow) return;
   const bounds = DECK_WIDGET_BOUNDS[deckId] || DECK_WIDGET_BOUNDS.pioneer;
+  mainWindow.setResizable(true);
+  mainWindow.setMinimumSize(440, 240);
+  mainWindow.setSize(bounds.width, bounds.height);
   mainWindow.setResizable(false);
   mainWindow.setMaximizable(false);
-  mainWindow.setSize(bounds.width, bounds.height);
   mainWindow.setAlwaysOnTop(true, 'screen-saver');
 });
 
