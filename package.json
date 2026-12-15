@@ -26,14 +26,27 @@
       "preload.cjs"
     ],
     "win": {
-      "target": "nsis",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
       "icon": "public/icon.png"
     },
     "nsis": {
+      "artifactName": "Compcar-Studio-Setup.exe",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
+    },
+    "portable": {
+      "artifactName": "Compcar-Studio-Portable.exe"
     }
   },
   "dependencies": {
