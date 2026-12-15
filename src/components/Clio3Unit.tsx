@@ -1,25 +1,15 @@
 /**
- * CompCar Studio - Renault Clio 3 Unit (Update List — 440x490)
- * Authentic Split-Screen Renault Architecture:
- * - Top separate amber/orange (#FF6B00) segment LCD display (Affichage Déporté: frequency/track, clock, temp).
- * - Dynamic source indicator (FM STEREO / USB-FLAC / AUX-STANDBY) — zero static Dolby placeholder.
- * - Bottom compact 1-DIN Renault Update List faceplate: SRC, <<, >>, 1–6 presets, EQ,
- *   draggable/wheel rotary volume dial + tactile +/- volume buttons.
+ * CompCar Studio - Renault Clio 3 (Update List OEM — Split 2-Piece Architecture)
+ * 1. Top Cockpit Info Display (Affichage Déporté):
+ *    Curved matte grey-black dashboard hood housing orange-amber (#FF6B00) segment LCD:
+ *    Left: Clock + 22°C | Center: Large 7-segment/dot-matrix Frequency or Track | Right: FM1 / USB / TRACK.
+ * 2. Bottom 1-DIN Update List Head Unit:
+ *    Matte dark grey-anthracite Renault fascia with SRC ◀, SRC ▶, large Power (⏻), stacked + / - volume keys,
+ *    center horizontal CD slot, embossed 1–6 preset keys, ◀◀ / ▶▶ seek keys, and right knurled tune thumbwheel.
  */
 
 import React, { useState, useEffect } from 'react';
-import {
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
-  Sliders,
-  Power,
-  Clock,
-  Thermometer,
-  Plus,
-  Minus,
-} from 'lucide-react';
+import { Power, Sliders } from 'lucide-react';
 import { audioEngine, AudioEngineState } from '../audio/audioEngine';
 import { RADIO_STATIONS } from '../data/constants';
 import { MarqueeText } from './MarqueeText';
@@ -82,12 +72,21 @@ export const Clio3Unit: React.FC<Clio3UnitProps> = ({
     }
   };
 
-  const handleSourceCycle = () => {
+  const handleSourcePrev = () => {
     if (!isPowerOn) return;
     if (audioState.source === 'radio') {
       onOpenLoader();
     } else {
       audioEngine.selectStation(selectedStationIndex);
+    }
+  };
+
+  const handleSourceNext = () => {
+    if (!isPowerOn) return;
+    if (audioState.source === 'local') {
+      audioEngine.selectStation(selectedStationIndex);
+    } else {
+      onOpenLoader();
     }
   };
 
@@ -101,315 +100,277 @@ export const Clio3Unit: React.FC<Clio3UnitProps> = ({
     }
   };
 
-  const handleVolumeDragStart = (e: React.MouseEvent) => {
+  // Right Knurled Thumbwheel: Drag / Wheel = Prev/Next, Click = Play/Pause
+  const handleThumbwheelMouseDown = (e: React.MouseEvent) => {
     if (!isPowerOn) return;
     e.preventDefault();
     const startY = e.clientY;
-    const startVol = audioEngine.getState().volume;
+    let stepped = false;
 
     const handleMouseMove = (moveEvent: MouseEvent) => {
       const deltaY = startY - moveEvent.clientY;
-      const nextVol = Math.max(
-        0,
-        Math.min(1, Math.round((startVol + deltaY * 0.005) * 100) / 100)
-      );
-      if (nextVol !== audioEngine.getState().volume) {
-        audioEngine.setVolume(nextVol);
+      if (!stepped && Math.abs(deltaY) > 18) {
+        stepped = true;
+        if (deltaY > 0) handleNext();
+        else handlePrev();
       }
     };
 
     const handleMouseUp = () => {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
+      if (!stepped) {
+        audioEngine.togglePlay();
+      }
     };
 
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
   };
 
+  const handleThumbwheelScroll = (e: React.WheelEvent) => {
+    if (!isPowerOn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.deltaY < 0) handleNext();
+    else handlePrev();
+  };
+
   const currentStation = RADIO_STATIONS[selectedStationIndex] || RADIO_STATIONS[0];
-  const dynamicFormatBadge =
-    audioState.source === 'radio'
-      ? 'FM STEREO'
-      : audioState.source === 'local'
-      ? 'USB / FLAC'
-      : 'AUX / STANDBY';
 
   return (
-    <div className="w-[440px] h-[490px] flex flex-col justify-between select-none">
+    <div className="w-[740px] flex flex-col items-center gap-5 select-none font-sans">
       {/* ========================================================= */}
-      {/* 1. TOP DASHBOARD AMBER (#FF6B00) SEGMENT LCD (AFFICHAGE)  */}
+      {/* 1. TOP COCKPIT DISPLAY HOOD (AFFICHAGE DÉPORTÉ)           */}
       {/* ========================================================= */}
-      <div className="w-full h-[155px] bg-gradient-to-b from-[#1b1c1e] to-[#121314] rounded-t-2xl border-2 border-zinc-700/80 p-3 shadow-xl flex flex-col justify-between relative overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-zinc-700/10 via-transparent to-transparent pointer-events-none" />
-
-        {/* Ambient Top Bar: Clock, Renault RDS & Exterior Temp */}
-        <div className="flex items-center justify-between text-[#FF6B00] border-b border-[#FF6B00]/25 pb-1 z-10 font-mono text-xs">
-          <div className="flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-[#FF6B00]" />
-            <span className="font-bold tracking-wider">{currentTimeStr}</span>
-          </div>
-
-          <span className="text-[10px] uppercase font-bold tracking-widest px-1.5 bg-[#FF6B00]/10 rounded border border-[#FF6B00]/30">
-            AFFICHAGE DÉPORTÉ
-          </span>
-
-          <div className="flex items-center gap-1">
-            <Thermometer className="w-3.5 h-3.5 text-[#FF6B00]" />
-            <span className="font-bold">22°C</span>
-          </div>
-        </div>
-
-        {/* Center Amber (#FF6B00) Segment LCD Screen */}
-        <div className="flex-1 my-1.5 bg-[#1a0a00] rounded border border-[#FF6B00]/45 p-2 flex flex-col justify-center items-center shadow-inner relative overflow-hidden">
+      <div
+        className="w-[540px] h-[116px] bg-gradient-to-b from-[#282a2f] via-[#1c1e22] to-[#131417] border-[3px] border-[#34373e] shadow-[0_22px_50px_rgba(0,0,0,0.92)] px-5 py-3 flex items-center justify-center relative overflow-hidden"
+        style={{
+          borderRadius: '34px 34px 16px 16px / 28px 28px 12px 12px',
+          boxShadow: 'inset 0 2px 6px rgba(255,255,255,0.08), 0 20px 45px rgba(0,0,0,0.9)',
+        }}
+      >
+        {/* Amber-Orange (#FF6B00) Segment LCD Display */}
+        <div className="w-full h-full rounded-lg bg-[#1d0b00] border-2 border-[#090400] shadow-[inset_0_3px_14px_rgba(0,0,0,0.98)] px-4 py-2 flex items-center justify-between gap-4 relative overflow-hidden">
           <div className="absolute inset-0 bg-[linear-gradient(rgba(255,107,0,0.06)_1px,transparent_1px),linear-gradient(90deg,rgba(255,107,0,0.06)_1px,transparent_1px)] bg-[size:3px_3px] pointer-events-none" />
 
-          {isPowerOn ? (
-            <div className="z-10 text-center w-full">
-              {audioState.source === 'radio' ? (
+          {/* Left Column: Live Clock + Exterior Temp */}
+          <div className="flex flex-col justify-between h-full font-mono text-[#FF6B00] border-r border-[#FF6B00]/25 pr-3.5 relative z-10 shrink-0">
+            <span className="text-lg font-black tracking-wider drop-shadow-[0_0_8px_rgba(255,107,0,0.7)] leading-none">
+              {currentTimeStr}
+            </span>
+            <span className="text-sm font-bold text-[#ff8c3a] leading-none">22°C</span>
+          </div>
+
+          {/* Center Column: Large 7-Segment / Dot-Matrix Frequency or Track Title */}
+          <div className="flex-1 flex flex-col justify-center min-w-0 relative z-10">
+            {isPowerOn ? (
+              audioState.source === 'radio' ? (
                 <>
-                  <div className="text-2xl font-black font-mono tracking-wider text-[#FF6B00] drop-shadow-[0_0_8px_rgba(255,107,0,0.75)]">
-                    <MarqueeText text={currentStation?.name || 'POWER FM'} />
+                  <div className="text-[24px] font-mono font-black text-[#FF6B00] tracking-[0.1em] drop-shadow-[0_0_10px_rgba(255,107,0,0.8)] leading-none truncate">
+                    <MarqueeText text={`${currentStation?.name || 'POWER FM'}  ${currentStation?.frequency}`} />
                   </div>
-                  <div className="flex items-center justify-center gap-3 text-xs font-mono text-[#ff944d] mt-0.5">
-                    <span>FM {currentStation?.frequency || '100.0'} MHz</span>
-                    <span className="text-[10px] px-1 bg-[#FF6B00]/20 rounded">AF</span>
-                    <span className="text-[10px] px-1 bg-[#FF6B00]/20 rounded">RDS</span>
+                  <div className="text-[11px] font-mono font-bold text-[#ff944d] tracking-wider mt-1">
+                    <MarqueeText text={currentStation?.rdsText || 'RENAULT RDS AF'} />
                   </div>
                 </>
               ) : isLocalLoaded ? (
                 <>
-                  <div className="text-lg font-black font-mono tracking-wider text-[#FF6B00] drop-shadow-[0_0_8px_rgba(255,107,0,0.75)]">
-                    <MarqueeText text={audioState.trackTitle || 'Track'} />
+                  <div className="text-[20px] font-mono font-black text-[#FF6B00] tracking-[0.06em] drop-shadow-[0_0_10px_rgba(255,107,0,0.8)] leading-none">
+                    <MarqueeText text={audioState.trackTitle || 'TRACK 01'} />
                   </div>
-                  <div className="text-xs font-mono text-[#ff944d]">
-                    <MarqueeText text={`${audioState.artist || 'Artist'} • ${audioState.album || 'USB'}`} />
+                  <div className="text-[11px] font-mono font-bold text-[#ff944d] mt-1">
+                    <MarqueeText text={`${audioState.artist || 'USB'} • VOL ${Math.round(audioState.volume * 32)}`} />
                   </div>
                 </>
               ) : (
-                <div className="flex flex-col items-center">
-                  <div className="text-xl font-mono font-bold tracking-widest text-[#FF6B00] drop-shadow-[0_0_6px_rgba(255,107,0,0.65)]">
-                    UPDATE LIST
-                  </div>
-                  <span className="text-[10px] font-mono text-[#ff944d]/80 mt-1">
-                    PRESS [SRC] OR PRESET 1–6
-                  </span>
+                <div className="text-[22px] font-mono font-black text-[#FF6B00] tracking-[0.16em] drop-shadow-[0_0_8px_rgba(255,107,0,0.75)]">
+                  RENAULT
                 </div>
-              )}
-            </div>
-          ) : (
-            <div className="flex flex-col items-center z-10">
-              <span className="text-lg font-mono text-[#5c2700] tracking-widest">{currentTimeStr}</span>
-              <span className="text-[9px] font-mono text-[#471e00] tracking-widest">STANDBY</span>
-            </div>
-          )}
-        </div>
+              )
+            ) : (
+              <span className="text-xs font-mono text-[#572400] tracking-[0.2em]">
+                -- STANDBY --
+              </span>
+            )}
+          </div>
 
-        {/* Dynamic Lower Amber Status Bar */}
-        <div className="flex items-center justify-between text-[10px] font-mono text-[#ff944d] z-10">
-          <span>VOL {Math.round(audioState.volume * 32)}</span>
-          <span>EQ: {audioState.currentPreset}</span>
-          <span className="font-bold text-[#FF6B00]">{dynamicFormatBadge}</span>
+          {/* Right Column: FM1 / USB / TRACK Status Badges */}
+          <div className="flex flex-col justify-between items-end h-full font-mono text-[#FF6B00] border-l border-[#FF6B00]/25 pl-3.5 relative z-10 shrink-0">
+            <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-[#FF6B00]/20 border border-[#FF6B00]/45">
+              {isLocalLoaded ? 'USB / CD' : audioState.source === 'radio' ? 'FM1' : 'AUX'}
+            </span>
+            <span className="text-[10px] font-bold text-[#ff944d]">
+              {isLocalLoaded
+                ? 'TRACK 01'
+                : audioState.source === 'radio'
+                ? `MEM ${selectedStationIndex + 1}`
+                : 'VOL ' + Math.round(audioState.volume * 32)}
+            </span>
+          </div>
         </div>
       </div>
-
-      {/* Dashboard Divider */}
-      <div className="h-2.5 bg-gradient-to-b from-zinc-900 to-zinc-950 border-x-2 border-zinc-800" />
 
       {/* ========================================================= */}
       {/* 2. BOTTOM 1-DIN RENAULT UPDATE LIST HEAD UNIT             */}
       {/* ========================================================= */}
-      <div className="w-full h-[322px] bg-[#1a1b1d] rounded-b-2xl border-2 border-zinc-700/80 p-4 shadow-2xl flex flex-col justify-between relative">
-        <div className="absolute inset-0 rounded-b-2xl border border-white/5 pointer-events-none" />
+      <div
+        className="w-[740px] h-[220px] bg-gradient-to-b from-[#2b2e34] via-[#202227] to-[#17191d] rounded-xl border-[3px] border-[#383b43] shadow-[0_28px_70px_rgba(0,0,0,0.95)] px-5 py-4 flex flex-col justify-between relative overflow-hidden"
+        style={{
+          boxShadow:
+            'inset 0 1px 2px rgba(255,255,255,0.1), inset 0 -3px 8px rgba(0,0,0,0.85), 0 26px 65px rgba(0,0,0,0.94)',
+        }}
+      >
+        {/* Matte Dark Grey-Anthracite Renault Micro-Texture */}
+        <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.03)_1px,transparent_1px)] [background-size:5px_5px] pointer-events-none" />
 
-        {/* Header & Media Loading Slot */}
-        <div className="relative">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-black tracking-wider text-zinc-200 font-sans">
-              RENAULT
-            </span>
-            <span className="text-[10px] font-mono text-zinc-500 tracking-wider">
-              UPDATE LIST • 4×15W
-            </span>
-            <button
-              onClick={() => onTogglePower && onTogglePower()}
-              className={`w-6 h-6 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
-                isPowerOn
-                  ? 'bg-[#3b1800] text-[#FF6B00] border-[#FF6B00]/80 shadow-[0_0_8px_rgba(255,107,0,0.4)]'
-                  : 'bg-zinc-800 text-zinc-500 border-zinc-700'
-              }`}
-              title="Aç / Kapat"
-            >
-              <Power className="w-3 h-3" />
-            </button>
+        {/* TOP ROW: UPDATE LIST BRANDING + HORIZONTAL CD SLOT + EJECT */}
+        <div className="relative z-10 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-black tracking-[0.14em] text-zinc-200">RENAULT</span>
+            <span className="text-[9.5px] font-mono text-zinc-400">UPDATE LIST</span>
           </div>
 
-          {/* Clickable Media / CD / Cassette Window */}
           <div
             onClick={() => isPowerOn && onOpenLoader()}
-            className="group w-full h-[88px] bg-[#0d0e10] rounded-xl border-2 border-zinc-700/80 hover:border-[#FF6B00]/80 transition-all cursor-pointer p-2.5 flex flex-col justify-between relative overflow-hidden shadow-inner"
-            title="Yerel Medya / USB Dosyası Yüklemek İçin Tıklayın"
+            className="flex-1 max-w-[380px] h-[12px] bg-[#08090b] rounded-full border border-[#3f434d] shadow-[inset_0_2px_6px_rgba(0,0,0,0.98)] cursor-pointer hover:border-[#FF6B00]/80 flex items-center justify-center group"
+            title="CD / USB Dosyası Yükle"
           >
-            <div className="flex items-center justify-between px-5 pt-0.5">
-              {/* Left Reel */}
-              <div
-                className={`w-9 h-9 rounded-full border-2 border-zinc-600 bg-zinc-900 flex items-center justify-center relative shadow-md ${
-                  audioState.isPlaying && isLocalLoaded ? 'animate-spin' : ''
-                }`}
-                style={{ animationDuration: '3s' }}
-              >
-                <div className="w-3.5 h-3.5 rounded-full bg-zinc-800 border border-zinc-600 flex items-center justify-center">
-                  <div className="w-1.5 h-1.5 rounded-full bg-[#FF6B00]" />
-                </div>
-                <div className="absolute w-1 h-2.5 bg-zinc-500 rounded-sm" />
-                <div className="absolute w-2.5 h-1 bg-zinc-500 rounded-sm" />
-              </div>
-
-              {/* Dynamic Loaded State Indicator */}
-              <div className="w-28 h-7 bg-zinc-950 rounded border border-zinc-700 flex items-center justify-center overflow-hidden px-1.5">
-                {isLocalLoaded ? (
-                  <span className="text-[9px] font-mono text-[#FF6B00] font-bold tracking-wider truncate">
-                    {audioState.isPlaying ? 'USB PLAYING' : 'USB PAUSED'}
-                  </span>
-                ) : (
-                  <span className="text-[8.5px] font-mono text-zinc-500 group-hover:text-[#FF6B00] transition-colors">
-                    LOAD USB / CD
-                  </span>
-                )}
-              </div>
-
-              {/* Right Reel */}
-              <div
-                className={`w-9 h-9 rounded-full border-2 border-zinc-600 bg-zinc-900 flex items-center justify-center relative shadow-md ${
-                  audioState.isPlaying && isLocalLoaded ? 'animate-spin' : ''
-                }`}
-                style={{ animationDuration: '3s' }}
-              >
-                <div className="w-3.5 h-3.5 rounded-full bg-zinc-800 border border-zinc-600 flex items-center justify-center">
-                  <div className="w-1.5 h-1.5 rounded-full bg-[#FF6B00]" />
-                </div>
-                <div className="absolute w-1 h-2.5 bg-zinc-500 rounded-sm" />
-                <div className="absolute w-2.5 h-1 bg-zinc-500 rounded-sm" />
-              </div>
-            </div>
-
-            <div className="w-full h-1 bg-zinc-800 rounded-full group-hover:bg-[#FF6B00]/50 transition-colors" />
-          </div>
-        </div>
-
-        {/* 1–6 Preset Buttons */}
-        <div className="grid grid-cols-6 gap-2 my-1.5">
-          {[1, 2, 3, 4, 5, 6].map((presetNum, idx) => {
-            const isCurrent = audioState.source === 'radio' && selectedStationIndex === idx;
-            return (
-              <button
-                key={presetNum}
-                onClick={() => {
-                  if (!isPowerOn) return;
-                  if (RADIO_STATIONS[idx]) {
-                    audioEngine.selectStation(idx);
-                  }
-                }}
-                className={`h-8 rounded-lg font-mono text-xs font-bold border transition-all flex items-center justify-center shadow-sm cursor-pointer ${
-                  isCurrent
-                    ? 'bg-[#FF6B00]/20 text-[#FF6B00] border-[#FF6B00] shadow-[0_0_8px_rgba(255,107,0,0.35)]'
-                    : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
-                }`}
-              >
-                {presetNum}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Middle Row: SRC, <<, Play/Pause, >>, EQ */}
-        <div className="flex items-center justify-between gap-1.5">
-          <button
-            onClick={handleSourceCycle}
-            className="px-2.5 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[#FF6B00] border border-zinc-600 text-[11px] font-mono font-bold shadow cursor-pointer"
-            title="Kaynak Değiştir (FM / USB)"
-          >
-            SRC
-          </button>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={handlePrev}
-              className="w-9 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-600 flex items-center justify-center shadow cursor-pointer"
-              title={isLocalLoaded ? 'Önceki Parça' : 'Önceki İstasyon'}
-            >
-              <SkipBack className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              onClick={() => isPowerOn && audioEngine.togglePlay()}
-              className="w-10 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[#FF6B00] border border-[#FF6B00]/50 flex items-center justify-center shadow cursor-pointer"
-              title="Oynat / Duraklat"
-            >
-              {audioState.isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            </button>
-
-            <button
-              onClick={handleNext}
-              className="w-9 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-600 flex items-center justify-center shadow cursor-pointer"
-              title={isLocalLoaded ? 'Sonraki Parça' : 'Sonraki İstasyon'}
-            >
-              <SkipForward className="w-3.5 h-3.5" />
-            </button>
+            <div className="w-[90%] h-[2px] bg-[#1a1c20] group-hover:bg-[#FF6B00]/65 transition-colors rounded-full" />
           </div>
 
           <button
             onClick={() => isPowerOn && onOpenEqualizer()}
-            className="px-2.5 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-600 text-xs font-mono flex items-center gap-1 shadow cursor-pointer"
-            title="Ekolayzer"
+            className="h-6 px-2.5 rounded-[4px] bg-[#181a1e] hover:bg-[#22252b] border border-[#3e424c] text-[9.5px] font-mono font-bold text-[#FF6B00] flex items-center gap-1 cursor-pointer"
+            title="Ses / Ekolayzer (EXPERT / EQ)"
           >
-            <Sliders className="w-3.5 h-3.5 text-[#FF6B00]" />
+            <Sliders className="w-3 h-3" />
             <span>EQ</span>
           </button>
         </div>
 
-        {/* Bottom Volume Strip: Draggable/Wheel Rotary + Tactile +/- Buttons */}
-        <div className="flex items-center justify-between pt-2 border-t border-zinc-800">
-          <button
-            onClick={() => handleStepVolume(-0.05)}
-            className="w-10 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-600 flex items-center justify-center shadow cursor-pointer"
-            title="Sesi Azalt (-)"
-          >
-            <Minus className="w-3.5 h-3.5" />
-          </button>
-
-          <div
-            onMouseDown={handleVolumeDragStart}
-            onWheel={(e) => {
-              if (!isPowerOn) return;
-              e.preventDefault();
-              e.stopPropagation();
-              handleStepVolume(e.deltaY < 0 ? 0.02 : -0.02);
-            }}
-            className="flex items-center gap-2.5 px-3 py-1 rounded-xl bg-zinc-900 border border-zinc-700 cursor-ns-resize"
-            title="Sesi Ayarlamak İçin Yukarı/Aşağı Sürükleyin veya Tekerleği Çevirin"
-          >
-            <div
-              className="w-7 h-7 rounded-full bg-gradient-to-tr from-zinc-800 to-zinc-700 border border-zinc-500 flex items-center justify-center relative shadow"
-              style={{
-                transform: `rotate(${(audioState.volume - 0.5) * 270}deg)`,
-                transition: 'transform 0.05s ease-out',
-              }}
+        {/* MAIN CONTROL BODY: LEFT PWR/SRC/VOL | CENTER 1-6 & SEEK | RIGHT THUMBWHEEL */}
+        <div className="relative z-10 flex items-center justify-between gap-5 flex-1 mt-2">
+          {/* LEFT BLOCK: Large Power (⏻), Stacked + / - Volume, SRC ◀ / SRC ▶ */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* Large Round Power Button */}
+            <button
+              onClick={() => onTogglePower && onTogglePower()}
+              className={`w-14 h-14 rounded-full border-2 flex items-center justify-center shadow-lg transition-all cursor-pointer ${
+                isPowerOn
+                  ? 'bg-gradient-to-b from-[#2f323a] to-[#191b20] border-[#FF6B00]/80 text-[#FF6B00] shadow-[0_0_12px_rgba(255,107,0,0.35)]'
+                  : 'bg-[#1a1c20] border-zinc-700 text-zinc-500'
+              }`}
+              title="Güç (Aç / Kapat)"
             >
-              <div className="absolute top-0.5 w-1 h-1.5 bg-[#FF6B00] rounded-full" />
+              <Power className="w-6 h-6" />
+            </button>
+
+            {/* Stacked + and - Volume Buttons */}
+            <div className="flex flex-col gap-1.5 w-10">
+              <button
+                onClick={() => handleStepVolume(0.05)}
+                className="h-7 rounded-[4px] bg-gradient-to-b from-[#33363e] to-[#1d1f24] hover:from-[#3d414b] border border-[#454954] font-mono text-sm font-black text-[#FF6B00] cursor-pointer shadow"
+                title="Sesi Artır (+)"
+              >
+                +
+              </button>
+              <button
+                onClick={() => handleStepVolume(-0.05)}
+                className="h-7 rounded-[4px] bg-gradient-to-b from-[#33363e] to-[#1d1f24] hover:from-[#3d414b] border border-[#454954] font-mono text-sm font-black text-[#FF6B00] cursor-pointer shadow"
+                title="Sesi Azalt (-)"
+              >
+                -
+              </button>
             </div>
-            <span className="font-mono text-xs font-bold text-[#FF6B00] w-14 text-center">
-              VOL {Math.round(audioState.volume * 32)}
-            </span>
+
+            {/* Stacked SRC ◀ and SRC ▶ Buttons */}
+            <div className="flex flex-col gap-1.5 w-16">
+              <button
+                onClick={handleSourcePrev}
+                className="h-7 rounded-[4px] bg-gradient-to-b from-[#33363e] to-[#1d1f24] hover:from-[#3d414b] border border-[#454954] font-mono text-[9.5px] font-bold text-zinc-200 hover:text-[#FF6B00] cursor-pointer shadow"
+                title="Önceki Kaynak (SRC ◀)"
+              >
+                SRC ◀
+              </button>
+              <button
+                onClick={handleSourceNext}
+                className="h-7 rounded-[4px] bg-gradient-to-b from-[#33363e] to-[#1d1f24] hover:from-[#3d414b] border border-[#454954] font-mono text-[9.5px] font-bold text-zinc-200 hover:text-[#FF6B00] cursor-pointer shadow"
+                title="Sonraki Kaynak (SRC ▶)"
+              >
+                SRC ▶
+              </button>
+            </div>
           </div>
 
-          <button
-            onClick={() => handleStepVolume(0.05)}
-            className="w-10 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-600 flex items-center justify-center shadow cursor-pointer"
-            title="Sesi Artır (+)"
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
+          {/* CENTER BLOCK: Embossed 1–6 Presets + ◀◀ / Play / ▶▶ Seek Row */}
+          <div className="flex-1 flex flex-col justify-center gap-2.5">
+            {/* 1–6 Embossed Preset Keys */}
+            <div className="grid grid-cols-6 gap-2">
+              {[1, 2, 3, 4, 5, 6].map((num, idx) => {
+                const isActive = audioState.source === 'radio' && selectedStationIndex === idx;
+                return (
+                  <button
+                    key={num}
+                    onClick={() => {
+                      if (!isPowerOn) return;
+                      if (RADIO_STATIONS[idx]) audioEngine.selectStation(idx);
+                    }}
+                    className={`h-9 rounded-[5px] font-mono text-xs font-black border shadow transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-[#361600] text-[#FF6B00] border-[#FF6B00] shadow-[0_0_8px_rgba(255,107,0,0.4)]'
+                        : 'bg-gradient-to-b from-[#34373f] to-[#1e2025] hover:from-[#3e424c] text-zinc-200 border-[#464a55]'
+                    }`}
+                  >
+                    {num}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Seek ◀◀ / Play-Pause / ▶▶ Row */}
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                onClick={handlePrev}
+                className="h-8 rounded-[5px] bg-gradient-to-b from-[#32353d] to-[#1d1f24] hover:from-[#3c4049] border border-[#444853] font-mono text-xs font-bold text-[#FF6B00] cursor-pointer shadow"
+                title="Önceki İstasyon / Parça"
+              >
+                ◀◀ SEEK
+              </button>
+              <button
+                onClick={() => isPowerOn && audioEngine.togglePlay()}
+                className="h-8 rounded-[5px] bg-gradient-to-b from-[#32353d] to-[#1d1f24] hover:from-[#3c4049] border border-[#444853] font-mono text-[11px] font-bold text-zinc-200 hover:text-[#FF6B00] cursor-pointer shadow"
+                title="Oynat / Duraklat"
+              >
+                {audioState.isPlaying ? 'II PAUSE' : '▶ PLAY'}
+              </button>
+              <button
+                onClick={handleNext}
+                className="h-8 rounded-[5px] bg-gradient-to-b from-[#32353d] to-[#1d1f24] hover:from-[#3c4049] border border-[#444853] font-mono text-xs font-bold text-[#FF6B00] cursor-pointer shadow"
+                title="Sonraki İstasyon / Parça"
+              >
+                SEEK ▶▶
+              </button>
+            </div>
+          </div>
+
+          {/* RIGHT BLOCK: Knurled Vertical Menu / Tune Thumbwheel */}
+          <div className="flex flex-col items-center gap-1 shrink-0">
+            <div
+              onMouseDown={handleThumbwheelMouseDown}
+              onWheel={handleThumbwheelScroll}
+              className="w-10 h-[76px] rounded-lg bg-[#14161a] border-2 border-[#434752] shadow-[inset_0_2px_8px_rgba(0,0,0,0.95),0_4px_12px_rgba(0,0,0,0.8)] cursor-ns-resize flex flex-col justify-between py-1.5 px-1 overflow-hidden hover:border-[#FF6B00]/80 transition-colors"
+              title="Yukarı/Aşağı Sürükle veya Tekerlek Çevir: İstasyon/Parça | Tıkla: Oynat/Duraklat"
+            >
+              {Array.from({ length: 9 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="w-full h-[3px] rounded-full bg-gradient-to-r from-zinc-700 via-zinc-400 to-zinc-700 opacity-75"
+                />
+              ))}
+            </div>
+            <span className="text-[8px] font-mono text-zinc-400 tracking-widest">TUNE</span>
+          </div>
         </div>
       </div>
     </div>
