@@ -1,15 +1,16 @@
 /**
- * CompCar Studio - Pioneer DEH-P88RS Reference Series (780x250)
- * True 1:1 Audiophile Hardware Redesign:
- * - Outer glossy black DIN trim bezel framing brushed silver aluminum top & bottom fascia rails
- *   ("DEH-P88RS" left, embossed chrome "Pioneer" center, "⏏/OPEN" top-right) and deep piano-black center glass.
- * - Symmetrical Left & Right radial brushed aluminum Rotary Commanders (conic-gradient sheen + pure white LED halo).
- * - Outer 2-piece metallic wing paddles: [EQ] & [TA/NEWS] on left; [ESC/BAND] & [DISP/SCRL] on right.
- * - Inner silk-screened legends: VOLUME / SRC·OFF (left); TRK◄◄·SEEK / DISC·CH (right).
- * - Monochrome pure white (#F8FAFC) pixel OEL display with 3 DISP modes:
- *   1. Iconic Pioneer circular disc/level gauge + track info
+ * CompCar Studio - Pioneer DEH-P88RS Reference Series (800x238)
+ * Photorealistic Factory Audiophile Hardware Redesign:
+ * - Thick matte-satin black outer DIN trim bezel framing horizontal brushed silver aluminum top & bottom rails
+ *   (Top: "DEH-P88RS" left, embossed italic "Pioneer" wordmark center, "⏏ OPEN" + micro metallic button top-right;
+ *    Bottom: clean uncluttered brushed aluminum rail).
+ * - Symmetrical giant radial spun-aluminum Rotary Commanders (4-quadrant metallic sheen + concentric lathe ring +
+ *   pure white LED light halos) flanked by flush curved-cutout brushed aluminum wing paddles:
+ *   Left: [EQ] / [TA·NEWS] | Right: [ESC/BAND] / [DISP/SCRL].
+ * - Deep piano-black glass center with pure white (#FFFFFF) pixel OEL display & 3 DISP modes:
+ *   1. Iconic Pioneer open-C circular disc/level graphic + ♪ track/station title + large elapsed time
  *   2. 16-band pure white OEL spectrum analyzer + track info
- *   3. Large OEL digital clock + bitrate/RDS info
+ *   3. Large OEL digital clock + FLAC/bitrate & DSP status
  */
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -38,6 +39,7 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
   const [displayMode, setDisplayMode] = useState<'disc' | 'spectrum' | 'clock'>('disc');
   const [clockStr, setClockStr] = useState<string>('12:00:00');
   const [visualizerBins, setVisualizerBins] = useState<number[]>(new Array(16).fill(0));
+  const [rightKnobAngle, setRightKnobAngle] = useState(0);
 
   const selectedStationIndex = audioState.currentStationIndex;
   const isRotatingRef = useRef(false);
@@ -77,6 +79,7 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
 
   const handleNext = () => {
     if (!isPowerOn) return;
+    setRightKnobAngle((a) => a + 24);
     if (audioState.source === 'local') {
       if (onNextTrack) onNextTrack();
     } else {
@@ -86,6 +89,7 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
 
   const handlePrev = () => {
     if (!isPowerOn) return;
+    setRightKnobAngle((a) => a - 24);
     if (audioState.source === 'local') {
       if (onPrevTrack) onPrevTrack();
     } else {
@@ -162,6 +166,7 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
       window.removeEventListener('mouseup', handleMouseUp);
       if (!stepped) {
         audioEngine.togglePlay();
+        audioEngine.playDeckRotaryTick();
       }
     };
 
@@ -195,275 +200,344 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
   };
 
   const currentStation = RADIO_STATIONS[selectedStationIndex] || RADIO_STATIONS[0];
+  const isFlacTrack =
+    audioState.source === 'local' &&
+    (audioState.trackTitle.toLowerCase().includes('.flac') ||
+      audioState.album.toLowerCase().includes('flac'));
+
   const avgEnergy =
     visualizerBins.reduce((acc, v) => acc + v, 0) / Math.max(1, visualizerBins.length);
   const discLevelPct = Math.min(100, Math.round(avgEnergy * 135));
 
   const formatPioneerTime = (sec: number) => {
-    const m = String(Math.floor(sec / 60)).padStart(2, '0');
-    const s = String(Math.floor(sec % 60)).padStart(2, '0');
-    return `${m}'${s}"`;
+    const safe = Number.isFinite(sec) && sec > 0 ? sec : 0;
+    const m = String(Math.floor(safe / 60)).padStart(2, '0');
+    const s = String(Math.floor(safe % 60)).padStart(2, '0');
+    return `${m}' ${s}"`;
   };
 
-  const balanceLabel =
-    Math.abs(audioState.balance) < 0.05
-      ? 'L/R 0'
-      : audioState.balance < 0
-      ? `L${Math.round(Math.abs(audioState.balance) * 15)}`
-      : `R${Math.round(audioState.balance * 15)}`;
-
-  const brushedAluStyle: React.CSSProperties = {
+  // Authentic Horizontal Brushed Silver Aluminum Texture
+  const brushedAluRailStyle: React.CSSProperties = {
     backgroundImage:
-      'linear-gradient(180deg, #d8dce2 0%, #aeb4bd 42%, #8c929c 65%, #bfc5ce 100%), repeating-linear-gradient(0deg, rgba(255,255,255,0.08) 0px, rgba(255,255,255,0.08) 1px, transparent 1px, transparent 2px)',
+      'repeating-linear-gradient(0deg, rgba(255,255,255,0.14) 0px, rgba(255,255,255,0.14) 1px, rgba(0,0,0,0.03) 1px, rgba(0,0,0,0.03) 2px), linear-gradient(90deg, #e5e8ee 0%, #c8cdd6 20%, #eef1f5 50%, #c4c9d2 80%, #e1e5ec 100%)',
   };
 
-  const radialMetalStyle: React.CSSProperties = {
+  const brushedAluBottomStyle: React.CSSProperties = {
+    backgroundImage:
+      'repeating-linear-gradient(0deg, rgba(255,255,255,0.10) 0px, rgba(255,255,255,0.10) 1px, rgba(0,0,0,0.04) 1px, rgba(0,0,0,0.04) 2px), linear-gradient(180deg, #cfd4dc 0%, #9ca2ac 45%, #7f8590 100%)',
+  };
+
+  // Authentic 4-Quadrant Radial Spun-Aluminum Rotary Sheen
+  const spunAluminumStyle: React.CSSProperties = {
     background:
-      'conic-gradient(from 45deg, #d4d8de, #8a9099, #eef1f5, #7d838c, #d4d8de, #8c929b, #f3f5f8, #7f858e, #d4d8de)',
+      'conic-gradient(from 15deg, #2d313a 0deg, #8b919d 28deg, #f3f6fa 52deg, #9fa6b2 78deg, #2b2f38 115deg, #7e8591 150deg, #eef2f7 188deg, #9198a4 222deg, #2c3039 262deg, #888f9b 298deg, #f4f7fb 332deg, #2d313a 360deg)',
   };
 
   return (
-    /* Outer Glossy Black DIN Trim Bezel */
-    <div className="w-[780px] h-[250px] bg-[#08090b] rounded-xl p-[7px] border-2 border-[#23262c] shadow-[0_30px_70px_rgba(0,0,0,0.95)] select-none font-sans">
-      {/* Inner Metallic Reference Chassis */}
-      <div className="w-full h-full rounded-lg overflow-hidden flex flex-col justify-between bg-[#050608] border border-[#3a3e47] relative">
-        {/* ========================================================= */}
-        {/* TOP BRUSHED SILVER ALUMINUM RAIL                          */}
-        {/* ========================================================= */}
+    /* Outer Thick Matte-Satin Black 1-DIN Trim Bezel (matches OEM photo) */
+    <div
+      className="w-[800px] min-w-[800px] max-w-[800px] h-[238px] bg-gradient-to-b from-[#1a1c20] via-[#101114] to-[#0a0b0d] rounded-[8px] p-[11px] border border-[#2c2f36] shadow-[0_28px_65px_rgba(0,0,0,0.95)] select-none font-sans"
+      style={{
+        boxShadow:
+          'inset 0 1px 2px rgba(255,255,255,0.14), inset 0 -2px 5px rgba(0,0,0,0.9), 0 28px 65px rgba(0,0,0,0.95)',
+      }}
+    >
+      {/* Inner Recessed Reference Series Chassis */}
+      <div className="w-full h-full rounded-[4px] overflow-hidden flex flex-col justify-between bg-[#030406] border border-[#020203] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.15)] relative">
+        {/* ================================================================= */}
+        {/* 1. TOP HORIZONTAL BRUSHED SILVER ALUMINUM RAIL                    */}
+        {/* ================================================================= */}
         <div
-          className="h-[34px] px-4 flex items-center justify-between border-b border-black/80 shadow-sm relative z-10"
-          style={brushedAluStyle}
+          className="h-[31px] px-3.5 flex items-center justify-between border-b-[1.5px] border-black relative z-20"
+          style={brushedAluRailStyle}
         >
-          <span className="text-[11px] font-mono font-black tracking-[0.12em] text-zinc-900/90">
+          {/* Left: DEH-P88RS model print */}
+          <span className="text-[9.5px] font-sans font-extrabold tracking-[0.06em] text-zinc-900/90">
             DEH-P88RS
           </span>
 
-          {/* Embossed Chrome Pioneer Wordmark */}
+          {/* Center: Embossed Italic Pioneer Wordmark */}
           <span
-            className="text-[17px] font-black tracking-[0.18em] text-zinc-900 select-none"
-            style={{ textShadow: '0 1px 0 rgba(255,255,255,0.65)' }}
+            className="text-[18px] font-black italic tracking-[-0.02em] text-[#17191e] select-none"
+            style={{
+              textShadow: '0 1px 0 rgba(255,255,255,0.8), 0 -0.5px 0 rgba(0,0,0,0.45)',
+            }}
           >
             Pioneer
           </span>
 
-          {/* Top-Right ⏏ / OPEN button */}
-          <button
-            onClick={() => isPowerOn && onOpenLoader()}
-            className="px-2.5 py-0.5 rounded-[3px] bg-zinc-900/85 hover:bg-black text-zinc-100 text-[9.5px] font-mono font-bold tracking-wider border border-zinc-700 shadow-inner cursor-pointer transition-colors"
-            title="Motorlu Ön Panel / CD-USB Yükle (OPEN)"
-          >
-            &#x23CF; OPEN
-          </button>
+          {/* Right: ⏏ OPEN legend + sleek recessed metallic micro-button */}
+          <div className="flex items-center gap-1.5">
+            <span className="text-[8px] font-sans font-bold tracking-[0.06em] text-zinc-900/85">
+              &#x23CF; OPEN
+            </span>
+            <button
+              onClick={() => isPowerOn && onOpenLoader()}
+              className="w-[28px] h-[13px] rounded-[2px] bg-gradient-to-b from-[#e6e9ef] via-[#b0b6c0] to-[#7c828d] hover:brightness-110 border border-zinc-800/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.85),0_1px_2px_rgba(0,0,0,0.65)] cursor-pointer active:translate-y-[0.5px]"
+              title="Motorlu Ön Panel / CD-USB-FLAC Yükle (OPEN)"
+            />
+          </div>
         </div>
 
-        {/* ========================================================= */}
-        {/* CENTER PIANO-BLACK GLASS LAYER: DUAL ROTARIES + WHITE OEL */}
-        {/* ========================================================= */}
-        <div className="flex-1 bg-gradient-to-b from-[#0b0c10] via-[#040507] to-[#08090c] px-3 flex items-center justify-between gap-2 relative">
-          {/* Glossy Piano-Black Glass Reflection */}
-          <div className="absolute inset-0 bg-[linear-gradient(125deg,rgba(255,255,255,0.06)_0%,transparent_38%,transparent_72%,rgba(255,255,255,0.03)_100%)] pointer-events-none" />
+        {/* ================================================================= */}
+        {/* 2. CENTER PIANO-BLACK GLASS + WING PADDLES + ROTARIES + WHITE OEL */}
+        {/* ================================================================= */}
+        <div className="flex-1 bg-gradient-to-b from-[#07080b] via-[#030406] to-[#06070a] relative flex items-center justify-between overflow-hidden">
+          {/* Subtle Glossy Piano-Black Glass Reflection */}
+          <div className="absolute inset-0 bg-[linear-gradient(118deg,rgba(255,255,255,0.055)_0%,transparent_34%,transparent_72%,rgba(255,255,255,0.025)_100%)] pointer-events-none" />
 
-          {/* LEFT ASSEMBLY: 2-Piece Wing Paddles + Silver Rotary + Inner Silk-Screen Labels */}
-          <div className="flex items-center gap-1.5 relative z-10 shrink-0">
-            {/* Left Metal Wing Paddles (EQ / TA·NEWS) */}
-            <div className="flex flex-col gap-1.5 w-[44px]">
-              <button
-                onClick={() => isPowerOn && onOpenEqualizer()}
-                className="h-[34px] rounded-l-md rounded-r-[2px] border border-zinc-500/80 text-[9px] font-mono font-black text-zinc-900 shadow cursor-pointer active:brightness-90"
-                style={brushedAluStyle}
-                title="7-Bant DSP Ekolayzer (EQ)"
-              >
-                EQ
-              </button>
-              <button
-                onClick={() => isPowerOn && audioEngine.setLoudness(!audioState.loudness)}
-                className="h-[34px] rounded-l-md rounded-r-[2px] border border-zinc-500/80 text-[8px] font-mono font-black text-zinc-900 leading-tight shadow cursor-pointer active:brightness-90"
-                style={brushedAluStyle}
-                title="TA / NEWS (Loudness Toggle)"
-              >
-                TA
-                <br />
-                NEWS
-              </button>
-            </div>
+          {/* LEFT FLUSH BRUSHED ALUMINUM WING PADDLES ([EQ] / [TA·NEWS]) */}
+          <div className="h-full w-[58px] flex flex-col justify-between relative z-10 shrink-0 border-r border-black/80">
+            <button
+              onClick={() => {
+                if (!isPowerOn) return;
+                audioEngine.playDeckRotaryTick();
+                onOpenEqualizer();
+              }}
+              className="flex-1 w-full border-b border-black/80 pl-2 text-left text-[8.5px] font-sans font-extrabold tracking-wider text-zinc-800 hover:brightness-105 cursor-pointer active:brightness-90 transition-all"
+              style={{
+                backgroundImage:
+                  'linear-gradient(180deg, #b8bec8 0%, #d9dde4 55%, #aeb4be 100%)',
+              }}
+              title="7-Bant DSP Ekolayzer (EQ)"
+            >
+              EQ
+            </button>
+            <button
+              onClick={() => {
+                if (!isPowerOn) return;
+                audioEngine.setLoudness(!audioState.loudness);
+                audioEngine.playDeckRotaryTick();
+              }}
+              className="flex-1 w-full pl-2 text-left text-[7.5px] font-sans font-extrabold tracking-wider text-zinc-800 leading-[1.15] hover:brightness-105 cursor-pointer active:brightness-90 transition-all"
+              style={{
+                backgroundImage:
+                  'linear-gradient(180deg, #c6cbd3 0%, #9fa5b0 55%, #7c828d 100%)',
+              }}
+              title="TA / NEWS (Loudness)"
+            >
+              TA
+              <br />
+              /NEWS
+            </button>
+          </div>
 
-            {/* Left Giant Radial Brushed Silver Rotary with Pure White LED Halo */}
+          {/* LEFT GIANT RADIAL SPUN-ALUMINUM ROTARY + PURE WHITE LED HALO */}
+          <div className="relative z-20 -ml-[26px] flex items-center gap-2 shrink-0">
             <div
               onMouseDown={handleLeftRotaryMouseDown}
               onWheel={handleLeftRotaryWheel}
-              className="w-[82px] h-[82px] rounded-full p-[3px] cursor-ns-resize relative flex items-center justify-center"
-              style={{
-                background: isPowerOn ? '#ffffff' : '#2a2d34',
-                boxShadow: isPowerOn
-                  ? '0 0 16px rgba(255,255,255,0.75), inset 0 0 4px #ffffff'
-                  : 'none',
-              }}
+              className="w-[104px] h-[104px] rounded-full p-[4px] cursor-ns-resize relative flex items-center justify-center bg-[#06070a] shadow-[0_0_0_2px_#050608]"
               title="Sürükle / Tekerlek: VOLUME | Tıkla: SRC / OFF"
             >
+              {/* Pure White LED Halo Ring */}
               <div
-                className="w-full h-full rounded-full border border-zinc-400 shadow-[inset_0_2px_6px_rgba(255,255,255,0.6),0_6px_14px_rgba(0,0,0,0.9)] flex items-center justify-center relative"
+                className="w-full h-full rounded-full p-[3.5px] flex items-center justify-center transition-all duration-300"
                 style={{
-                  ...radialMetalStyle,
-                  transform: `rotate(${(audioState.volume - 0.5) * 270}deg)`,
-                  transition: isRotatingRef.current ? 'none' : 'transform 0.08s ease-out',
+                  background: isPowerOn
+                    ? 'radial-gradient(circle, #ffffff 68%, #dbeafe 100%)'
+                    : '#262930',
+                  boxShadow: isPowerOn
+                    ? '0 0 18px rgba(255,255,255,0.88), inset 0 0 6px #ffffff'
+                    : 'none',
                 }}
               >
-                <div className="w-[50px] h-[50px] rounded-full border border-zinc-500/50 bg-gradient-to-br from-zinc-200/80 via-zinc-300/70 to-zinc-400/80 shadow-inner" />
-                <div className="absolute top-1.5 w-[2.5px] h-2.5 bg-zinc-900 rounded-full pointer-events-none" />
+                {/* Chrome Bevel + Rotating Radial Spun-Aluminum Face */}
+                <div
+                  className="w-full h-full rounded-full p-[2.5px] bg-gradient-to-b from-white via-zinc-400 to-zinc-700 shadow-[0_6px_14px_rgba(0,0,0,0.95)]"
+                  style={{
+                    transform: `rotate(${(audioState.volume - 0.5) * 270}deg)`,
+                    transition: isRotatingRef.current ? 'none' : 'transform 0.08s ease-out',
+                  }}
+                >
+                  <div
+                    className="w-full h-full rounded-full flex items-center justify-center relative"
+                    style={spunAluminumStyle}
+                  >
+                    {/* Fine Concentric Lathe Groove */}
+                    <div className="w-[62px] h-[62px] rounded-full border border-white/25 shadow-[inset_0_1px_4px_rgba(0,0,0,0.45)]" />
+                    <div className="w-[18px] h-[18px] rounded-full border border-black/15 absolute" />
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Inner Silk-Screened Labels (VOLUME / SRC·OFF) */}
-            <div className="flex flex-col justify-between h-[66px] text-[8px] font-mono text-zinc-400 tracking-wider leading-tight w-[42px]">
+            {/* Inner Silk-Screened Legends (VOLUME / SRC·OFF) */}
+            <div className="flex flex-col justify-between h-[74px] text-[7.5px] font-sans font-bold text-zinc-300/85 tracking-[0.06em] leading-tight w-[38px]">
               <span>VOLUME</span>
               <button
                 onClick={() => onTogglePower && onTogglePower()}
                 className="text-left hover:text-white cursor-pointer"
-                title="Güç Aç/Kapat"
+                title="Güç Aç/Kapat (SRC/OFF)"
               >
-                SRC
-                <br />
-                /OFF
+                SRC/OFF
               </button>
             </div>
           </div>
 
-          {/* CENTER: PURE BLACK GLASS MONOCHROME WHITE (#F8FAFC) OEL DISPLAY */}
-          <div className="flex-1 h-[126px] rounded-[4px] bg-[#020305] border border-zinc-800/90 shadow-[inset_0_0_20px_rgba(0,0,0,1)] px-3 py-2 flex flex-col justify-between relative z-10 overflow-hidden">
+          {/* CENTER: PURE BLACK GLASS MONOCHROME PURE-WHITE (#FFFFFF) OEL DISPLAY */}
+          <div className="flex-1 h-[108px] mx-1 rounded-[3px] bg-[#010203] border border-zinc-800/80 shadow-[inset_0_0_22px_rgba(0,0,0,1)] px-3 py-1.5 flex flex-col justify-between relative z-10 overflow-hidden">
+            {/* Ultra-Fine OEL Pixel Matrix Scanlines */}
+            <div
+              className="absolute inset-0 pointer-events-none opacity-25"
+              style={{
+                backgroundImage:
+                  'linear-gradient(rgba(0,0,0,0.45) 1px, transparent 1px), linear-gradient(90deg, rgba(0,0,0,0.35) 1px, transparent 1px)',
+                backgroundSize: '2px 2px',
+              }}
+            />
+
             {isPowerOn ? (
               <>
-                {/* OEL Top Row */}
-                <div className="flex items-center justify-between text-[9.5px] font-mono text-[#F8FAFC] border-b border-white/15 pb-1">
-                  <div className="flex items-center gap-2">
-                    <span className="px-1 bg-[#F8FAFC] text-black font-black rounded-[1px]">
+                {/* OEL Top Row: Source Badge + Track/Frequency Metadata */}
+                <div className="relative z-10 flex items-center justify-between font-mono text-[10px] text-white tracking-[0.1em] leading-none">
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-black tracking-[0.14em] border-b border-white/80 pb-[1px] drop-shadow-[0_0_5px_rgba(255,255,255,0.7)]">
                       {audioState.source === 'local'
-                        ? 'CD'
+                        ? isFlacTrack
+                          ? 'FLAC'
+                          : 'CD'
                         : audioState.source === 'radio'
                         ? 'FM1'
                         : 'OFF'}
                     </span>
-                    <span className="tracking-wider opacity-90">
+                    <span className="opacity-95 text-[9.5px]">
                       {audioState.source === 'local'
-                        ? 'MP3/FLAC  TRK 01'
+                        ? `${isFlacTrack ? '24BIT' : 'MP3'} FLD01 TRK01`
                         : audioState.source === 'radio'
                         ? `STEREO  ${currentStation?.frequency} MHz`
                         : 'STANDBY'}
                     </span>
                   </div>
                   <span className="text-[9px] opacity-80">
-                    VOL {Math.round(audioState.volume * 62)} &bull; {balanceLabel}
+                    V{Math.round(audioState.volume * 62)}
                   </span>
                 </div>
 
                 {/* OEL Main Body */}
                 {displayMode === 'clock' ? (
-                  <div className="flex-1 flex items-center justify-between px-2">
+                  <div className="relative z-10 flex-1 flex items-center justify-between px-1">
                     <div>
-                      <div className="text-3xl font-mono font-black text-[#F8FAFC] tracking-[0.16em] drop-shadow-[0_0_10px_rgba(248,250,252,0.7)]">
+                      <div className="text-[28px] font-mono font-black text-white tracking-[0.16em] leading-none drop-shadow-[0_0_8px_rgba(255,255,255,0.75)]">
                         {clockStr}
                       </div>
-                      <div className="text-[9.5px] font-mono text-zinc-400 mt-0.5 truncate max-w-[230px]">
+                      <div className="text-[9.5px] font-mono text-zinc-300 mt-1 truncate max-w-[210px]">
                         {audioState.source === 'local'
                           ? audioState.trackTitle
                           : audioState.source === 'radio'
                           ? `${currentStation?.name} • RDS`
-                          : 'PRESS [BAND] FOR FM TUNER'}
+                          : 'PRESS [BAND] OR [OPEN]'}
                       </div>
                     </div>
-                    <div className="text-right font-mono text-[9.5px] text-[#F8FAFC]/80">
-                      <div className="border border-white/30 px-1.5 py-0.5 rounded-[2px]">
-                        {audioState.source === 'local' ? 'FLAC / 320kbps' : 'RDS / 192kbps'}
+                    <div className="text-right font-mono text-[9px] text-white/85">
+                      <div className="border border-white/40 px-1.5 py-0.5">
+                        {audioState.source === 'local'
+                          ? isFlacTrack
+                            ? 'FLAC LOSSLESS'
+                            : '320kbps'
+                          : 'RDS / FM'}
                       </div>
-                      <div className="mt-1 text-zinc-400">DSP: {audioState.currentPreset}</div>
+                      <div className="mt-1 opacity-75">DSP: {audioState.currentPreset}</div>
                     </div>
                   </div>
                 ) : (
-                  <div className="flex-1 flex items-center justify-between gap-2 py-1 min-w-0">
-                    {/* Left Text Block */}
-                    <div className="flex-1 min-w-0">
+                  <div className="relative z-10 flex-1 flex items-center justify-between gap-2 min-h-0">
+                    {/* Left Track / Station Text Block with ♪ Note Icon */}
+                    <div className="flex-1 min-w-0 flex flex-col justify-center">
                       {audioState.source === 'radio' ? (
                         <>
-                          <div className="text-[17px] font-mono font-black text-[#F8FAFC] tracking-wide drop-shadow-[0_0_8px_rgba(248,250,252,0.55)]">
-                            <MarqueeText text={currentStation?.name || 'POWER FM'} />
+                          <div className="flex items-center gap-1.5 text-[18px] font-mono font-black text-white tracking-[0.06em] leading-none drop-shadow-[0_0_7px_rgba(255,255,255,0.65)]">
+                            <span className="text-[15px] shrink-0">♫</span>
+                            <div className="min-w-0 flex-1">
+                              <MarqueeText text={currentStation?.name || 'POWER FM'} />
+                            </div>
                           </div>
-                          <div className="text-[10px] font-mono text-zinc-300 mt-0.5">
-                            <MarqueeText text={currentStation?.rdsText || 'RDS LIVE'} />
+                          <div className="text-[10px] font-mono text-white/80 mt-1.5 flex items-center justify-between gap-2">
+                            <span className="truncate max-w-[145px]">
+                              {currentStation?.rdsText || 'RDS STEREO'}
+                            </span>
+                            <span className="text-[15px] font-bold tracking-[0.08em] text-white shrink-0">
+                              P0{selectedStationIndex + 1}
+                            </span>
                           </div>
                         </>
                       ) : audioState.source === 'local' ? (
                         <>
-                          <div className="text-[16px] font-mono font-black text-[#F8FAFC] tracking-wide drop-shadow-[0_0_8px_rgba(248,250,252,0.55)]">
-                            <MarqueeText text={audioState.trackTitle || 'TRACK 01'} />
+                          <div className="flex items-center gap-1.5 text-[17px] font-mono font-black text-white tracking-[0.05em] leading-none drop-shadow-[0_0_7px_rgba(255,255,255,0.65)]">
+                            <span className="text-[15px] shrink-0">♫</span>
+                            <div className="min-w-0 flex-1">
+                              <MarqueeText text={audioState.trackTitle || 'FANTASIA.MP3'} />
+                            </div>
                           </div>
-                          <div className="text-[10px] font-mono text-zinc-300 mt-0.5">
-                            <MarqueeText text={audioState.artist || 'ARTIST'} />
+                          <div className="text-[10px] font-mono text-white/85 mt-1.5 flex items-baseline justify-between gap-2">
+                            <span>{isFlacTrack ? 'FLAC 960kbps' : '320kbps'}</span>
+                            <span className="text-[16px] font-bold tracking-[0.08em] text-white drop-shadow-[0_0_5px_rgba(255,255,255,0.6)]">
+                              {formatPioneerTime(audioState.currentTime)}
+                            </span>
                           </div>
                         </>
                       ) : (
                         <>
-                          <div className="text-[18px] font-mono font-black text-[#F8FAFC] tracking-[0.14em]">
+                          <div className="text-[17px] font-mono font-black text-white tracking-[0.14em] leading-none">
                             NO DISC
                           </div>
-                          <div className="text-[9.5px] font-mono text-zinc-400 mt-0.5">
+                          <div className="text-[9.5px] font-mono text-white/70 mt-1.5">
                             PRESS [BAND] OR [OPEN]
                           </div>
                         </>
                       )}
                     </div>
 
-                    {/* Right Graphic: Iconic Pioneer Circular Disc/Level Gauge OR 16-Band White Spectrum */}
+                    {/* Right Graphic: Iconic Pioneer Open-C Circular Disc Graphic OR 16-Band White OEL Spectrum */}
                     {displayMode === 'disc' ? (
-                      <div className="w-[72px] h-[72px] shrink-0 flex items-center justify-center relative">
-                        <svg viewBox="0 0 80 80" className="w-full h-full">
-                          <circle
-                            cx="40"
-                            cy="40"
-                            r="32"
+                      <div className="w-[62px] h-[62px] shrink-0 flex items-center justify-center relative">
+                        <svg viewBox="0 0 64 64" className="w-full h-full">
+                          {/* Outer Iconic Pioneer Open-C Disc Ring */}
+                          <path
+                            d="M 55,24 A 24,24 0 1,0 55,40"
                             fill="none"
-                            stroke="rgba(248,250,252,0.16)"
-                            strokeWidth="5"
+                            stroke="#FFFFFF"
+                            strokeWidth="2.8"
+                            strokeLinecap="round"
+                            style={{ filter: 'drop-shadow(0 0 4px rgba(255,255,255,0.85))' }}
                           />
-                          <circle
-                            cx="40"
-                            cy="40"
-                            r="32"
+                          {/* Inner Horizontal Disc Arm Bar */}
+                          <path
+                            d="M 32,27 L 57,27 L 57,37 L 32,37 A 5,5 0 0,1 32,27 Z"
                             fill="none"
-                            stroke="#F8FAFC"
-                            strokeWidth="5"
-                            strokeDasharray={`${(discLevelPct / 100) * 201} 201`}
-                            strokeLinecap="butt"
-                            transform="rotate(-90 40 40)"
-                            style={{ filter: 'drop-shadow(0 0 4px rgba(248,250,252,0.85))' }}
+                            stroke="#FFFFFF"
+                            strokeWidth="2.2"
+                            style={{ filter: 'drop-shadow(0 0 3px rgba(255,255,255,0.8))' }}
                           />
+                          {/* Dynamic Audio Energy Inner Pulse Ring */}
                           <circle
-                            cx="40"
-                            cy="40"
-                            r="16"
+                            cx="32"
+                            cy="32"
+                            r={Math.max(4, Math.min(18, 5 + discLevelPct * 0.13))}
                             fill="none"
-                            stroke="rgba(248,250,252,0.35)"
+                            stroke="rgba(255,255,255,0.45)"
                             strokeWidth="1.5"
-                            strokeDasharray="4 3"
+                            strokeDasharray="3 2"
                           />
-                          <circle cx="40" cy="40" r="5" fill="#F8FAFC" />
                         </svg>
-                        <span className="absolute bottom-0 text-[7.5px] font-mono text-[#F8FAFC]/80">
-                          {discLevelPct}%
-                        </span>
                       </div>
                     ) : (
-                      <div className="w-[126px] h-[64px] shrink-0 flex items-end justify-between gap-[2px] border border-white/15 bg-black/70 p-1">
+                      <div className="w-[118px] h-[58px] shrink-0 flex items-end justify-between gap-[2px] border border-white/20 bg-black p-1">
                         {visualizerBins.map((val, idx) => {
                           const segs = 8;
                           const lit = Math.round(val * segs);
                           return (
-                            <div key={idx} className="flex-1 flex flex-col justify-end gap-[2px] h-full">
+                            <div
+                              key={idx}
+                              className="flex-1 flex flex-col justify-end gap-[2px] h-full"
+                            >
                               {Array.from({ length: segs }).map((_, sIdx) => (
                                 <div
                                   key={sIdx}
-                                  className={`w-full h-[5px] ${
+                                  className={`w-full h-[4.5px] ${
                                     sIdx < lit
-                                      ? 'bg-[#F8FAFC] shadow-[0_0_5px_#ffffff]'
-                                      : 'bg-zinc-900'
+                                      ? 'bg-white shadow-[0_0_5px_#ffffff]'
+                                      : 'bg-zinc-900/90'
                                   }`}
                                 />
                               ))}
@@ -475,103 +549,129 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
                   </div>
                 )}
 
-                {/* OEL Bottom Row: Bitrate + Elapsed Time */}
-                <div className="flex items-center justify-between text-[9px] font-mono text-[#F8FAFC]/85 border-t border-white/15 pt-1">
-                  <span>
-                    {audioState.source === 'local' ? 'FLAC / 320kbps' : 'FM STEREO RDS'}
-                  </span>
-                  <span>
-                    {audioState.source === 'local'
-                      ? formatPioneerTime(audioState.currentTime)
-                      : `PRESET 0${selectedStationIndex + 1}`}
-                  </span>
-                  <span>{audioState.soundRetriever ? 'S.RTRV ON' : 'DIRECT'}</span>
+                {/* OEL Subtle Bottom Status Strip */}
+                <div className="relative z-10 flex items-center justify-between text-[8px] font-mono text-white/65 tracking-wider leading-none">
+                  <span>{audioState.soundRetriever ? 'S.RTRV' : 'DIRECT'}</span>
+                  <span>{audioState.loudness ? 'LOUD' : 'FLAT'}</span>
+                  <span>{audioState.currentPreset}</span>
                 </div>
               </>
             ) : (
-              <div className="flex-1 flex items-center justify-center">
-                <span className="text-sm font-mono text-zinc-700 tracking-[0.2em]">
+              <div className="relative z-10 flex-1 flex items-center justify-center">
+                <span className="text-sm font-mono text-zinc-700 tracking-[0.22em]">
                   {clockStr.slice(0, 5)}
                 </span>
               </div>
             )}
           </div>
 
-          {/* RIGHT ASSEMBLY: Inner Labels + Silver Rotary + 2-Piece Wing Paddles */}
-          <div className="flex items-center gap-1.5 relative z-10 shrink-0">
-            {/* Inner Silk-Screened Labels (TRK ◄◄/SEEK, DISC/CH) */}
-            <div className="flex flex-col justify-between h-[66px] text-[8px] font-mono text-zinc-400 tracking-wider leading-tight text-right w-[46px]">
-              <button onClick={handlePrev} className="text-right hover:text-white cursor-pointer">
+          {/* RIGHT GIANT RADIAL SPUN-ALUMINUM ROTARY + PURE WHITE LED HALO */}
+          <div className="relative z-20 -mr-[26px] flex items-center gap-2 shrink-0">
+            {/* Inner Silk-Screened Legends (DISP OFF / TRK◄◄·SEEK / DISC·CH) */}
+            <div className="flex flex-col justify-between h-[82px] text-[7px] font-sans font-bold text-zinc-300/85 tracking-[0.05em] leading-[1.15] text-right w-[44px]">
+              <button
+                onClick={handleCycleDisp}
+                className="text-right hover:text-white cursor-pointer opacity-75"
+                title="Ekran Modu (DISP)"
+              >
+                DISP OFF ◂
+              </button>
+              <button
+                onClick={handlePrev}
+                className="text-right hover:text-white cursor-pointer"
+                title="Önceki Parça / İstasyon"
+              >
                 TRK ◄◄
                 <br />
-                SEEK
+                /SEEK
               </button>
-              <button onClick={handleNext} className="text-right hover:text-white cursor-pointer">
+              <button
+                onClick={handleNext}
+                className="text-right hover:text-white cursor-pointer"
+                title="Sonraki Parça / İstasyon"
+              >
                 DISC
                 <br />
-                /CH ►►
+                /CH ↕
               </button>
             </div>
 
-            {/* Right Giant Radial Brushed Silver Rotary with Pure White LED Halo */}
             <div
               onMouseDown={handleRightRotaryMouseDown}
               onWheel={handleRightRotaryWheel}
-              className="w-[82px] h-[82px] rounded-full p-[3px] cursor-pointer relative flex items-center justify-center"
-              style={{
-                background: isPowerOn ? '#ffffff' : '#2a2d34',
-                boxShadow: isPowerOn
-                  ? '0 0 16px rgba(255,255,255,0.75), inset 0 0 4px #ffffff'
-                  : 'none',
-              }}
+              className="w-[104px] h-[104px] rounded-full p-[4px] cursor-pointer relative flex items-center justify-center bg-[#06070a] shadow-[0_0_0_2px_#050608]"
               title="Tıkla: Oynat / Duraklat | Tekerlek / Sürükle: Önceki / Sonraki"
             >
+              {/* Pure White LED Halo Ring */}
               <div
-                className="w-full h-full rounded-full border border-zinc-400 shadow-[inset_0_2px_6px_rgba(255,255,255,0.6),0_6px_14px_rgba(0,0,0,0.9)] flex items-center justify-center"
-                style={radialMetalStyle}
+                className="w-full h-full rounded-full p-[3.5px] flex items-center justify-center transition-all duration-300"
+                style={{
+                  background: isPowerOn
+                    ? 'radial-gradient(circle, #ffffff 68%, #dbeafe 100%)'
+                    : '#262930',
+                  boxShadow: isPowerOn
+                    ? '0 0 18px rgba(255,255,255,0.88), inset 0 0 6px #ffffff'
+                    : 'none',
+                }}
               >
-                <div className="w-[50px] h-[50px] rounded-full border border-zinc-500/50 bg-gradient-to-br from-zinc-200/80 via-zinc-300/70 to-zinc-400/80 shadow-inner flex items-center justify-center text-[9px] font-mono font-black text-zinc-800">
-                  {audioState.isPlaying ? 'II' : '▶'}
+                {/* Chrome Bevel + Rotating Radial Spun-Aluminum Face (clean minimalist OEM cap) */}
+                <div
+                  className="w-full h-full rounded-full p-[2.5px] bg-gradient-to-b from-white via-zinc-400 to-zinc-700 shadow-[0_6px_14px_rgba(0,0,0,0.95)]"
+                  style={{
+                    transform: `rotate(${rightKnobAngle}deg)`,
+                    transition: 'transform 0.12s ease-out',
+                  }}
+                >
+                  <div
+                    className="w-full h-full rounded-full flex items-center justify-center relative"
+                    style={spunAluminumStyle}
+                  >
+                    <div className="w-[62px] h-[62px] rounded-full border border-white/25 shadow-[inset_0_1px_4px_rgba(0,0,0,0.45)]" />
+                    <div className="w-[18px] h-[18px] rounded-full border border-black/15 absolute" />
+                  </div>
                 </div>
               </div>
             </div>
+          </div>
 
-            {/* Right Metal Wing Paddles (ESC/BAND & DISP/SCRL) */}
-            <div className="flex flex-col gap-1.5 w-[44px]">
-              <button
-                onClick={handleBandOrSource}
-                className="h-[34px] rounded-r-md rounded-l-[2px] border border-zinc-500/80 text-[8px] font-mono font-black text-zinc-900 leading-tight shadow cursor-pointer active:brightness-90"
-                style={brushedAluStyle}
-                title="Radyo Bandı / İstasyon (BAND)"
-              >
-                ESC
-                <br />
-                BAND
-              </button>
-              <button
-                onClick={handleCycleDisp}
-                className="h-[34px] rounded-r-md rounded-l-[2px] border border-zinc-500/80 text-[8px] font-mono font-black text-zinc-900 leading-tight shadow cursor-pointer active:brightness-90"
-                title="OEL Ekran Modu Değiştir (DISC / SPECTRUM / CLOCK)"
-              >
-                DISP
-                <br />
-                SCRL
-              </button>
-            </div>
+          {/* RIGHT FLUSH BRUSHED ALUMINUM WING PADDLES ([ESC/BAND] / [DISP/SCRL]) */}
+          <div className="h-full w-[58px] flex flex-col justify-between relative z-10 shrink-0 border-l border-black/80">
+            <button
+              onClick={handleBandOrSource}
+              className="flex-1 w-full border-b border-black/80 pr-2 text-right text-[7.5px] font-sans font-extrabold tracking-wider text-zinc-800 leading-[1.15] hover:brightness-105 cursor-pointer active:brightness-90 transition-all"
+              style={{
+                backgroundImage:
+                  'linear-gradient(180deg, #b8bec8 0%, #d9dde4 55%, #aeb4be 100%)',
+              }}
+              title="Radyo Bandı / İstasyon (ESC/BAND)"
+            >
+              ESC
+              <br />
+              /BAND
+            </button>
+            <button
+              onClick={handleCycleDisp}
+              className="flex-1 w-full pr-2 text-right text-[7.5px] font-sans font-extrabold tracking-wider text-zinc-800 leading-[1.15] hover:brightness-105 cursor-pointer active:brightness-90 transition-all"
+              style={{
+                backgroundImage:
+                  'linear-gradient(180deg, #c6cbd3 0%, #9fa5b0 55%, #7c828d 100%)',
+              }}
+              title="OEL Ekran Modu Değiştir (DISC / SPECTRUM / CLOCK)"
+            >
+              DISP
+              <br />
+              /SCRL
+            </button>
           </div>
         </div>
 
-        {/* ========================================================= */}
-        {/* BOTTOM BRUSHED SILVER ALUMINUM RAIL                       */}
-        {/* ========================================================= */}
+        {/* ================================================================= */}
+        {/* 3. BOTTOM CLEAN BRUSHED SILVER ALUMINUM RAIL (OEM Minimalist)     */}
+        {/* ================================================================= */}
         <div
-          className="h-[24px] px-4 flex items-center justify-between border-t border-black/80 relative z-10 text-[9px] font-mono font-bold text-zinc-900/85 tracking-widest"
-          style={brushedAluStyle}
-        >
-          <span>24-BIT BURR-BROWN DAC</span>
-          <span>MOSFET 50W × 4 &bull; HI-VOLT PREOUT 5V</span>
-          <span>AUTO-EQ / TIME ALIGNMENT</span>
-        </div>
+          className="h-[26px] border-t-[1.5px] border-black relative z-20 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]"
+          style={brushedAluBottomStyle}
+        />
       </div>
     </div>
   );
