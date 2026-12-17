@@ -108,12 +108,6 @@ ipcMain.on('window-close', () => {
   if (mainWindow) mainWindow.close();
 });
 
-ipcMain.on('window-pin', (_event, isPinned) => {
-  if (mainWindow) {
-    mainWindow.setAlwaysOnTop(Boolean(isPinned), 'screen-saver');
-  }
-});
-
 // IPC: Fullscreen Showcase Mode
 ipcMain.on('window-set-fullscreen', (_event, isFull) => {
   if (mainWindow) {

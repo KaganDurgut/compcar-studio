@@ -11,7 +11,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Window Controls
   minimizeWindow: () => ipcRenderer.send('window-minimize'),
   closeWindow: () => ipcRenderer.send('window-close'),
-  pinWindow: (isPinned) => ipcRenderer.send('window-pin', isPinned),
 
   // Fullscreen Showcase Mode
   setFullScreen: (isFull) => ipcRenderer.send('window-set-fullscreen', isFull),

@@ -51,9 +51,11 @@ export const FiatEgeaUnit: React.FC<FiatEgeaUnitProps> = ({
   isPowerOn = true,
   onTogglePower,
 }) => {
-  const [audioState, setAudioState] = useState<AudioEngineState>(audioEngine.getState());
-  const [activeScreen, setActiveScreen] = useState<EgeaScreen>('RADIO');
-  const [previousScreen, setPreviousScreen] = useState<EgeaScreen>('RADIO');
+  const initialAudio = audioEngine.getState();
+  const initialScreen: EgeaScreen = initialAudio.source === 'local' ? 'MEDIA' : 'RADIO';
+  const [audioState, setAudioState] = useState<AudioEngineState>(initialAudio);
+  const [activeScreen, setActiveScreen] = useState<EgeaScreen>(initialScreen);
+  const [previousScreen, setPreviousScreen] = useState<EgeaScreen>(initialScreen);
   const [phoneTab, setPhoneTab] = useState<PhoneTab>('CONTACTS');
   const [isScreenOff, setIsScreenOff] = useState(false);
   const [clockStr, setClockStr] = useState('17:26');
@@ -62,7 +64,15 @@ export const FiatEgeaUnit: React.FC<FiatEgeaUnitProps> = ({
   const selectedStationIndex = audioState.currentStationIndex;
 
   useEffect(() => {
-    const unsub = audioEngine.subscribe((s) => setAudioState(s));
+    let lastSource = audioEngine.getState().source;
+    const unsub = audioEngine.subscribe((s) => {
+      setAudioState(s);
+      if (s.source === 'local' && lastSource !== 'local') {
+        setActiveScreen('MEDIA');
+        setIsScreenOff(false);
+      }
+      lastSource = s.source;
+    });
     return () => unsub();
   }, []);
 
@@ -636,7 +646,7 @@ export const FiatEgeaUnit: React.FC<FiatEgeaUnitProps> = ({
                   <div className="w-full text-center flex flex-col items-center justify-center">
                     <div className="text-[21px] font-bold tracking-tight text-white leading-tight drop-shadow-[0_0_6px_rgba(255,255,255,0.28)]">
                       {phoneTab === 'CONTACTS'
-                        ? 'Yasoo'
+                        ? 'Bluetooth Audio'
                         : phoneTab === 'CALLS'
                         ? 'Son Aramalar'
                         : 'Tuş Takımı'}

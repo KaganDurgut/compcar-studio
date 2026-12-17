@@ -2,7 +2,6 @@ export interface ElectronAPI {
   isElectron?: boolean;
   minimizeWindow: () => void;
   closeWindow: () => void;
-  pinWindow: (isPinned: boolean) => void;
   setFullScreen: (isFull: boolean) => void;
   isFullScreen: () => Promise<boolean>;
   onFullScreenChange: (callback: (isFull: boolean) => void) => () => void;

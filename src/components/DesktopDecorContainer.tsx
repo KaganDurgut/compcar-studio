@@ -13,8 +13,6 @@ import {
   Minimize,
   Info,
   LayoutGrid,
-  Pin,
-  PinOff,
   Minus,
   X,
   Image as ImageIcon,
@@ -91,7 +89,6 @@ export const DesktopDecorContainer: React.FC<WebPlayerContainerProps> = ({
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isHeaderRevealed, setIsHeaderRevealed] = useState(false);
-  const [isPinned, setIsPinned] = useState(false);
 
   // Background customization state (persisted)
   const [bgTheme, setBgTheme] = useState<BackgroundThemeId>(() => {
@@ -230,13 +227,6 @@ export const DesktopDecorContainer: React.FC<WebPlayerContainerProps> = ({
     window.addEventListener('mousemove', handleMouseMove);
     return () => window.removeEventListener('mousemove', handleMouseMove);
   }, [isFullscreen, isBgPopoverOpen]);
-
-  const handleTogglePin = () => {
-    if (!isElectron) return;
-    const nextPinned = !isPinned;
-    setIsPinned(nextPinned);
-    window.electronAPI?.pinWindow(nextPinned);
-  };
 
   const handleWallpaperUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -587,21 +577,9 @@ export const DesktopDecorContainer: React.FC<WebPlayerContainerProps> = ({
             <Info className="w-3.5 h-3.5" />
           </button>
 
-          {/* Electron Native Window Controls (Pin, Minimize, Close) */}
+          {/* Electron Native Window Controls (Minimize, Close) */}
           {isElectron && (
             <div className="flex items-center gap-1 pl-1.5 ml-1 border-l border-zinc-700/80">
-              <button
-                onClick={handleTogglePin}
-                className={`p-2 rounded-xl transition-colors cursor-pointer ${
-                  isPinned
-                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                    : 'bg-zinc-800/90 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200'
-                }`}
-                title={isPinned ? 'Üstte Sabitlemeyi Kaldır' : 'Her Zaman Üstte Tut'}
-              >
-                {isPinned ? <Pin className="w-3.5 h-3.5" /> : <PinOff className="w-3.5 h-3.5" />}
-              </button>
-
               <button
                 onClick={() => window.electronAPI?.minimizeWindow()}
                 className="p-2 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"

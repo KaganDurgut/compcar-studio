@@ -34,8 +34,11 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
   isPowerOn = true,
   onTogglePower,
 }) => {
-  const [audioState, setAudioState] = useState<AudioEngineState>(audioEngine.getState());
-  const [activeTab, setActiveTab] = useState<'RADIO' | 'MEDIA' | 'MENU'>('RADIO');
+  const initialAudio = audioEngine.getState();
+  const [audioState, setAudioState] = useState<AudioEngineState>(initialAudio);
+  const [activeTab, setActiveTab] = useState<'RADIO' | 'MEDIA' | 'MENU'>(
+    initialAudio.source === 'local' ? 'MEDIA' : 'RADIO'
+  );
   const [activeBand, setActiveBand] = useState<'FM' | 'AM'>('FM');
   const [tpEnabled, setTpEnabled] = useState(true);
   const [lcdTheme, setLcdTheme] = useState<'bw' | 'blue'>('bw');
@@ -44,8 +47,13 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
   const selectedStationIndex = audioState.currentStationIndex;
 
   useEffect(() => {
+    let lastSource = audioEngine.getState().source;
     const unsub = audioEngine.subscribe((s) => {
       setAudioState(s);
+      if (s.source === 'local' && lastSource !== 'local') {
+        setActiveTab('MEDIA');
+      }
+      lastSource = s.source;
     });
     return () => unsub();
   }, []);

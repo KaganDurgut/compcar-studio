@@ -312,8 +312,8 @@ export const Ford6000CdUnit: React.FC<Ford6000CdUnitProps> = ({
         {/* Center Rotary Knob Recessed Circular Collar */}
         <circle
           cx="390"
-          cy="238"
-          r="67"
+          cy="224"
+          r="60"
           fill="#1b1d20"
           stroke="#2c2e33"
           strokeWidth="2"
@@ -464,7 +464,7 @@ export const Ford6000CdUnit: React.FC<Ford6000CdUnitProps> = ({
       {/* ===================================================================== */}
       <div
         className="absolute z-10 text-[9.5px] font-sans font-semibold tracking-[0.04em] text-zinc-100/90 pointer-events-none"
-        style={{ left: '54.4%', top: '39.6%' }}
+        style={{ left: '54.4%', top: '38.6%' }}
       >
         VOL ON/OFF
       </div>
@@ -475,9 +475,9 @@ export const Ford6000CdUnit: React.FC<Ford6000CdUnitProps> = ({
         className="absolute z-20 rounded-full cursor-ns-resize flex items-center justify-center group"
         style={{
           left: '50.0%',
-          top: '59.5%',
-          width: '124px',
-          height: '124px',
+          top: '56.0%',
+          width: '110px',
+          height: '110px',
           transform: 'translate(-50%, -50%)',
         }}
         title="Tıkla: Güç (ON/OFF) | Sürükle / Tekerlek: Ses (VOL)"
@@ -515,11 +515,11 @@ export const Ford6000CdUnit: React.FC<Ford6000CdUnitProps> = ({
       {/* ===================================================================== */}
       {[
         { num: 1, idx: 0, left: '19.8%', top: '42.8%' },
-        { num: 2, idx: 1, left: '19.8%', top: '57.2%' },
-        { num: 3, idx: 2, left: '19.8%', top: '71.6%' },
+        { num: 2, idx: 1, left: '19.8%', top: '58.4%' },
+        { num: 3, idx: 2, left: '19.8%', top: '74.0%' },
         { num: 4, idx: 3, left: '69.0%', top: '42.8%' },
-        { num: 5, idx: 4, left: '69.0%', top: '57.2%' },
-        { num: 6, idx: 5, left: '69.0%', top: '71.6%' },
+        { num: 5, idx: 4, left: '69.0%', top: '58.4%' },
+        { num: 6, idx: 5, left: '69.0%', top: '74.0%' },
       ].map((btn) => {
         const isActive =
           isPowerOn && audioState.source === 'radio' && selectedStationIndex === btn.idx;
@@ -558,7 +558,7 @@ export const Ford6000CdUnit: React.FC<Ford6000CdUnitProps> = ({
         style={{
           ...silverKeyStyle,
           left: '35.8%',
-          top: '76.2%',
+          top: '80.1%',
           width: '38px',
           height: '38px',
           transform: 'translate(-50%, -50%)',
@@ -574,7 +574,7 @@ export const Ford6000CdUnit: React.FC<Ford6000CdUnitProps> = ({
         style={{
           ...silverKeyStyle,
           left: '40.6%',
-          top: '72.6%',
+          top: '76.5%',
           width: '18.8%',
           height: '7.2%',
         }}
@@ -589,7 +589,7 @@ export const Ford6000CdUnit: React.FC<Ford6000CdUnitProps> = ({
         style={{
           ...silverKeyStyle,
           left: '64.2%',
-          top: '76.2%',
+          top: '80.1%',
           width: '38px',
           height: '38px',
           transform: 'translate(-50%, -50%)',
