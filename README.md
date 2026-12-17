@@ -1,14 +1,14 @@
-# 📻 CompCar Studio v2.0.0
+# 📻 CompCar Studio v2.1.0
 
 <p align="center">
-  <strong>7 ikonik otomobil teybini birebir fabrika çıkışı OEM donanım kasaları, Tam Ekran Vitrin Modu ve Web Audio DSP motoruyla masaüstünüzde yaşatan ses simülatörü.</strong>
+  <strong>8 ikonik otomobil teybini birebir fabrika çıkışı OEM donanım kasaları, Tam Ekran Vitrin Modu ve Web Audio DSP motoruyla masaüstünüzde yaşatan ses simülatörü.</strong>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-2.0.0-06B6D4?style=for-the-badge" alt="Version 2.0.0" />
+  <img src="https://img.shields.io/badge/Version-2.1.0-06B6D4?style=for-the-badge" alt="Version 2.1.0" />
+  <img src="https://img.shields.io/badge/OEM%20Units-8%20Models-7DA838?style=for-the-badge" alt="8 OEM Units" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19" />
   <img src="https://img.shields.io/badge/Electron-Fullscreen%20Showcase-47848F?style=for-the-badge&logo=electron&logoColor=white" alt="Electron" />
-  <img src="https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite 8" />
   <img src="https://img.shields.io/badge/Web%20Audio%20API-DSP%20Engine-orange?style=for-the-badge" alt="Web Audio API" />
 </p>
 
@@ -16,30 +16,31 @@
 
 ## ✨ Genel Bakış
 
-**CompCar Studio v2.0.0**, otomotiv dünyasının 7 efsanevi ana ünitesini (head unit) modern web kartlarından tamamen arındırılmış **fotogerçekçi OEM donanım kasaları**, gerçek malzeme dokuları, sürüklemeli rotary potansiyometreler, **saf binary FLAC/M4A/MP3/WAV metadata & kapak ayrıştırıcı** ve **Web Audio API DSP motoru** ile Windows masaüstüne ve web tarayıcısına getirir.
+**CompCar Studio v2.1.0**, otomotiv dünyasının **8 efsanevi fabrika çıkışı ana ünitesini (head unit)** gerçek referans donanım fotoğraflarına birebir sadık **SVG tabanlı kasa geometrileri, gerçek malzeme dokuları** (mat soft-touch ABS, piyano-siyah cam yansıması, fırçalanmış alüminyum, krom çerçeveler), sürüklemeli rotary potansiyometreler, **saf binary FLAC/M4A/MP3/WAV metadata & gömülü kapak ayrıştırıcı** ve **Web Audio API DSP motoru** ile Windows masaüstüne ve web tarayıcısına getirir.
 
 ---
 
-## 🚗 7 Fotogerçekçi OEM Teyp Kasası
+## 🚗 8 Fotogerçekçi OEM Teyp Ünitesi
 
-| Model | Birebir Fabrika Çıkışı Donanım & Arayüz Detayları |
+| Model | Birebir Fabrika Çıkışı Donanım & Malzeme Detayları |
 | :--- | :--- |
-| **Renault Clio 4 MediaNav Evolution** | Kalın saten-gümüş dış kalkan çerçeve, kavisli piyano-siyah konsol, üst ortada **Dörtlü Flaşör (`△`) & Merkezi Kilit (`🔒`)**, sağda krom halkalı Rotary + aktivite LED'li **USB Type-A / 3.5mm AUX** dikey port bloğu, 2×3 orijinal Evolution renkli Ana Menü (*Radyo, Medya, Telefon, Driving Eco², Nav, Ayarlar*), gece/gündüz parlaklık (`🌙`) ve LG alt sekme barı. |
-| **BMW Business CD (E46 Alpine OEM)** | Mat siyah/antrasit 1-DIN gövde, üstte CD yarığı + `⏏` tuşu, sol üstte **605nm (`#FF3B00`) ışıklı halkalı** rotary + `BMW BUSINESS CD` baskısı, 2 bölmeli `#2B0600` / `#FF4500` 1-DIN karakter LCD, `[AM\|FM]` / `[SCAN\|MODE]` ve alt E46 rocker şeridi (`[🕒/-\|♪\|+]`, `[1 2]..[5 6]`, `[◁\|m\|▷]`). |
-| **Pioneer DEH-P88RS Reference Series** | Fırçalanmış gümüş alüminyum üst/alt şeritler, kabartmalı krom `Pioneer` logosu, piyano-siyah cam orta panel, `conic-gradient` radial alüminyum çift Rotary Commander + saf beyaz LED halkaları, metal yan kanatçıklar ve monokrom beyaz OEL ekran (*Dairesel Disk/Seviye Grafiği*, *16-Bant Spektrum*, *Dijital Saat*). |
-| **Volkswagen RCD 310** | Mat VW antrasit konsol, üstte `[SOUND]` + krom çizgili CD yarığı + `[⏏ EJECT]`, **VW açık mavi (`#2B6CB0`/`#3B82F6`) LCD** (menüden negatif siyah-beyaz geçişli), 6 adet ince LED çizgili yatay softkey, `[RADIO\|MEDIA\|TP\|MENU]` ve krom halkalı **VW kırmızı (`#E51937`)** çift rotary. |
-| **Fiat Egea / Tipo Uconnect 5"** | İki yana kavisli kanatlı **parlak piyano-siyah (`#0B0C0E`)** konsol gövdesi, sol kanatta `RADIO/MEDIA/PHONE`, sağ kanatta `INFO/A·B·C/MENU`, tırtıklı `VOLUME` & `TUNE SCROLL` omuz rotary düğmeleri, bitişik `[1..6]` preset şeridi ve alt 4'lü medya bloğu. |
-| **Mercedes-Benz Audio 10 CD (BE 6021)** | W203 / W210 / W168 mat antrasit 1-DIN gövde, simetrik `ON/VOL` ve `TUNE/SEEK` tırtıklı rotary düğmeleri, **kehribar (`#FF9500`) arkadan aydınlatmalı koyu karakterli** 2 satırlı Becker LCD, yuvarlak 10'lu nümerik tuş takımı (`1–8`, `9: SCAN`, `0: MUTE`) ve alt fiziksel fonksiyon şeridi. |
-| **Renault Clio 3 (Update List OEM)** | İki parçalı gerçek Renault mimarisi: üstte kavisli siperlik içinde `#FF6B00` *Affichage Déporté* segment ekranı; altta `⏻` güç, alt alta `+/-` ses, `SRC ◀/▶`, CD yarığı, kabartmalı `1–6` presetler, `SEEK` ve sağda tırtıklı dikey `TUNE` tekerleği. |
+| **Ford 6000 CD** *(Yeni)* | 3 bölmeli mat antrasit 2-DIN kasa, üst ortada geniş fırçalanmış gümüş `⏏` (EJECT) tuşu, CD yarığı, oval `Ford` logosu + `6000 CD` baskısı, **ikonik yeşil (`#7DA838`) monokrom LCD ekran** (hayalet segment izleri, `AF/CD/TA`, canlı saat), merkezde **parlayan yeşil LED halkalı büyük gümüş `VOL ON/OFF` rotary**, 6 gümüş preset (`1–6`), `[◁ \| MENU \| ▷]` ve sol/sağ kanat tuşları (`CD/AUX`, `BASS/TRE`, `FADE/BAL`, `AM/FM`, `CLOCK`, `TA`, Telefon Mute). |
+| **Renault Clio 4 MediaNav Evolution (Faz 2)** | Kalın saten-gümüş dış kalkan çerçeve, kavisli piyano-siyah konsol, üst ortada **Dörtlü Flaşör (`△`) & Merkezi Kilit (`🔒`)**, sağda krom halkalı Rotary + aktivite LED'li **USB Type-A / 3.5mm AUX** dikey port bloğu, 2×3 orijinal Evolution renkli Ana Menü (*Radyo, Medya, Telefon, Driving Eco², Nav, Ayarlar*), gece/gündüz parlaklık (`🌙`) ve alt sekme barı. |
+| **Pioneer DEH-P88RS Reference Series** | Saten-siyah dış 1-DIN çerçeve, yatay fırçalanmış gümüş alüminyum üst/alt şeritler, kabartmalı eğik `Pioneer` logosu, `⏏ OPEN` mikro tuşu, 4 bölmeli radyal spun-aluminum çift Rotary Commander + saf beyaz LED halkaları, metal yan kanatçıklar (`EQ`, `TA/NEWS` \| `ESC/BAND`, `DISP/SCRL`) ve saf beyaz OEL piksel ekran (*İkonik Açık-C Disk Grafiği*, *16-Bant Spektrum*, *Dijital Saat*). |
+| **Volkswagen RCD 310** | Hafif trapez mat VW antrasit 2-DIN kasa, piyano-siyah üst panel, `[SOUND]` + metalik dudaklı CD yarığı + `[EJECT]`, 3D eğimli gölgelik içinde **yüksek kontrastlı negatif siyah-beyaz monokrom LCD** (menüden klasik VW Mavi LCD geçişli, hayalet segmentler ve aktif istasyon alt çizgisi), 6 ince yatay softkey, krom çerçeveli `[RADIO \| MEDIA \| TP \| MENU]` ve krom halkalı çift rotary + `[◁ SEEK/TRACK ▷]` / `[◁ FOLDER ▷]`. |
+| **Fiat Egea / Tipo Uconnect 3" (Dokunmasız Beyaz TFT)** | Saten-metalik konsol yaka içinde kavisli kanatlı parlak piyano-siyah gövde, derin gömülü **3" dot-matrix LCD** (otantik mor-erik / sıcak amber arka aydınlatma, üst durum şeridi, ters çevrilmiş alt sekmeler ve hayalet segment izleri), sol/sağ kavisli 3'lü mat ABS kanatlar (`RADIO/MEDIA/PHONE`, `INFO/A·B·C/MENU`), tırtıklı & krom halkalı `VOLUME` / `TUNE SCROLL` rotaryleri, 6'lı preset ve 4'lü medya kontrol barı. |
+| **BMW Business CD (E46 OEM)** | Üstü geniş aşağıya daralan trapez mat soft-touch ABS 1-DIN gövde, sol üstte `BMW BUSINESS CD` yazısı, iki ucu 605nm LED ışıklı CD yarığı + `⏏` tuşu, krom kenarlı ve **605nm turuncu ışıklı halkalı** rotary, **2 bölmeli 605nm kırmızı-turuncu LCD** (`FM2 1 1LIVE TP \| --:--`), eğimli `[AM \| FM]` / `[SC \| MODE]` ve alt şerit (`[Saat/- \| ♪ \| +]`, `[1 2]..[RDS TP]`, `[◁ \| m \| ▷]`). |
+| **Mercedes-Benz Audio 10 (Becker BE 3100)** | 3 sütunlu klasik Becker 1-DIN mimarisi: orta sütunda üstte 3 kollu yıldız logolu serif `Mercedes-Benz audio 10` kaset kapağı, altta **sıcak sarı-amber (`#FFB000`) zeminli siyah 7/14-segment LCD** (hayalet segmentler & ters `TP` rozeti); sol ve sağ kavisli kanatlarda amber noktalı çift rotary ve kavisli tuş grupları (`SC/△/AS`, `|<`/`>|`, `♪P/▽/Mute` \| `1·2/CC/↩`, `CD/AM`, `RDS/FM/PTY`). |
+| **Renault Clio 3 (Update List OEM)** | İki parçalı gerçek Renault mimarisi: üstte kavisli siperlik içinde `#FF6B00` *Affichage Déporté* bilgi ekranı; altta 4 köşe DIN montaj delikli mat antrasit 1-DIN ünite, kırmızı yuvarlak `⏻` güç tuşu, sol 4 yönlü D-pad (`+/-/|<</>>|`), CD yarığı, yuvarlak `EJECT`, **3 adet çapraz eğimli hap (pill) preset kapsülü (`1–4`, `2–5`, `3–6`)**, `EXPERT` ve sağ 4 yönlü D-pad (`SRC/MODE/♫/i`, `UPDATE LIST`). |
 
 ---
 
 ## 🖥️ Masaüstü Vitrin Modu, Arka Plan & Ses Motoru
 
 * **Normal Pencere + Tam Ekran Vitrin Modu (`F11` / `ESC`):** Çerçevesiz, üst bardan sürüklenebilir masaüstü penceresi ve tek tuşla **Tam Ekran Vitrin Modu**. Tam ekranda üst kontrol barı ve alt bilgi şeridi otomatik gizlenir; fare ekranın üst kenarına yaklaştığında üst bar zarifçe süzülür, **`ESC`** ile anında normal pencereye dönülür.
-* **Dekoratif Arka Plan Seçici, Parlaklık & Özel Görsel:** Üst bardaki **Arka Plan** panelinden 5 hazır tema (*Saf OLED Siyah*, *Aktif Teyp Rengine Duyarlı Gece Kokpit & Ambient*, *Fırçalanmış Karbon Stüdyo*, *Klasik Ahşap/Deri Konsol*, *Yağmurlu Gece / Şehir Işıkları*), teybi karartmadan yalnızca arka planı ayarlayan **%10–100 Arka Plan Parlaklık Kaydırıcısı** ve **IndexedDB'de kalıcı saklanan Özel Görsel Yükleme (`.jpg`, `.png`, `.webp`)** desteği.
-* **Saf Binary Çoklu Format Metadata & Kapak Ayrıştırıcı:** Harici kütüphane olmadan dinamik `Blob.slice()` ile **FLAC** (`VORBIS_COMMENT` + `PICTURE`), **M4A/MP4** (`moov/udta/meta/ilst`), **MP3** (`ID3v2.2 / v2.3 / v2.4`) ve **WAV** (`LIST/INFO` + ID3) dosyalarından etiket ve yüksek çözünürlüklü gömülü kapak okur; bellek sızıntılarını `URL.revokeObjectURL()` ile önler.
-* **Web Audio API DSP Motoru:** Tek aşamalı `MasterGainNode` kalibrasyonu, 7-Bant ISO Grafik Ekolayzer (`63Hz–16kHz`), 55Hz Sub-Bass, Sound Retriever, Loudness, Stereo Balans, analog FM parazit üreteci ve CORS-öncelikli akıllı radyo akışı.
+* **Dekoratif Arka Plan Temaları, Parlaklık & Özel Görsel:** Üst bardaki **Arka Plan** panelinden 5 hazır tema (*Saf OLED Siyah*, *Aktif Teyp Rengine Duyarlı Gece Kokpit & Ambient*, *Fırçalanmış Karbon Stüdyo*, *Klasik Ahşap/Deri Konsol*, *Yağmurlu Gece / Şehir Işıkları*), teybi karartmadan yalnızca arka planı ayarlayan **%10–100 Arka Plan Parlaklık Kaydırıcısı** ve **IndexedDB'de kalıcı saklanan Özel Görsel Yükleme (`.jpg`, `.png`, `.webp`)** desteği.
+* **Saf Binary Çoklu Format Metadata & Kapak Ayrıştırıcı:** Harici kütüphane olmadan dinamik `Blob.slice()` ile **FLAC** (`VORBIS_COMMENT` + `PICTURE`), **M4A/MP4** (`moov/udta/meta/ilst`), **MP3** (`ID3v2.2 / v2.3 / v2.4`) ve **WAV** (`LIST/INFO` + ID3) dosyalarından parça adı, sanatçı, albüm ve yüksek çözünürlüklü gömülü kapak okur; bellek sızıntılarını `URL.revokeObjectURL()` ile önler.
+* **Web Audio API DSP Motoru:** Tek aşamalı `MasterGainNode` kalibrasyonu, 7-Bant ISO Grafik Ekolayzer (`63Hz–16kHz`), 55Hz Sub-Bass, Sound Retriever, Loudness, Stereo Balans, analog FM parazit üreteci ve CORS-öncelikli akıllı canlı radyo akışı.
 
 ---
 
@@ -82,7 +83,7 @@ npm run build
 npm run dist:win
 ```
 
-`npm run dist:win` komutu `release/` klasörü altında şu iki Windows x64 dosyasını üretir:
+`npm run dist:win` komutu `release/` klasörü altında şu iki Windows x64 dosyasını (`v2.1.0`) üretir:
 * `release/Compcar-Studio-Setup.exe` — Standart NSIS kurulum sihirbazı
 * `release/Compcar-Studio-Portable.exe` — Kurulumsuz taşınabilir masaüstü uygulaması
 
