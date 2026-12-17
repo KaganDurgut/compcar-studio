@@ -225,4 +225,14 @@ export const SUPPORTED_DECKS: Record<DeckId, DeckMeta> = {
     height: 260,
     primaryColor: '#eab308', // Soft Mercedes Amber/Yellow LED
   },
+  ford6000: {
+    id: 'ford6000',
+    name: 'Ford 6000 CD',
+    subtitle: 'Iconic Green LCD & Silver Rotary (Focus / Fiesta / Mondeo)',
+    year: '2006',
+    type: 'OEM Double-DIN CD / AUX Receiver',
+    width: 780,
+    height: 400,
+    primaryColor: '#7DA838', // Iconic Ford Green LCD
+  },
 };

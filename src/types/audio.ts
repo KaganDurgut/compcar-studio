@@ -15,4 +15,5 @@ export type DeckId =
   | 'vwpolo'
   | 'fiategea'
   | 'bmwbusiness'
-  | 'mercedes10';
+  | 'mercedes10'
+  | 'ford6000';

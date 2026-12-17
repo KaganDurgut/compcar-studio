@@ -413,6 +413,7 @@ export const DesktopDecorContainer: React.FC<WebPlayerContainerProps> = ({
             <option value="fiategea">Fiat Egea Uconnect</option>
             <option value="bmwbusiness">BMW Business CD</option>
             <option value="mercedes10">Mercedes Becker Audio 10</option>
+            <option value="ford6000">Ford 6000 CD</option>
           </select>
 
           {onOpenGallery && (

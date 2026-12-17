@@ -39,7 +39,7 @@ export const DeckSelectorModal: React.FC<DeckSelectorModalProps> = ({
               <h2 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
                 <span>Araç Teyp Galerisi</span>
                 <span className="text-xs px-2 py-0.5 rounded-full bg-blue-950 text-blue-400 border border-blue-800/40 font-mono font-normal">
-                  7 Model
+                  {deckList.length} Model
                 </span>
               </h2>
               <p className="text-xs text-zinc-400">

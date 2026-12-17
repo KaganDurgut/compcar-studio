@@ -8,6 +8,7 @@ import { VwPoloUnit } from './components/VwPoloUnit';
 import { FiatEgeaUnit } from './components/FiatEgeaUnit';
 import { BmwBusinessUnit } from './components/BmwBusinessUnit';
 import { MercedesAudio10Unit } from './components/MercedesAudio10Unit';
+import { Ford6000CdUnit } from './components/Ford6000CdUnit';
 import { EqualizerModal } from './components/EqualizerModal';
 import { UsbFileLoader } from './components/UsbFileLoader';
 import AboutModal from './components/AboutModal';
@@ -369,6 +370,17 @@ export default function App() {
             onPrevTrack={handlePrev}
             currentTrackIndex={currentTrackIndex}
             totalTracks={playlist.length}
+            isPowerOn={isPowerOn}
+            onTogglePower={handleTogglePower}
+          />
+        )}
+
+        {currentDeck === 'ford6000' && (
+          <Ford6000CdUnit
+            onOpenEqualizer={() => setIsEqOpen(true)}
+            onOpenLoader={() => setIsLoaderOpen(true)}
+            onNextTrack={handleNext}
+            onPrevTrack={handlePrev}
             isPowerOn={isPowerOn}
             onTogglePower={handleTogglePower}
           />
