@@ -27,7 +27,7 @@ export default function App() {
   const [isPowerOn, setIsPowerOn] = useState(true);
   const [preMuteVolume, setPreMuteVolume] = useState(initialAudio.volume || 0.35);
 
-  const [, setAudioState] = useState<AudioEngineState>(initialAudio);
+  const [audioState, setAudioState] = useState<AudioEngineState>(initialAudio);
 
   const [showRadioDisclaimer, setShowRadioDisclaimer] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -295,6 +295,10 @@ export default function App() {
         onOpenLoader={() => setIsLoaderOpen(true)}
         onOpenAbout={() => setIsAboutOpen(true)}
         onOpenGallery={() => setIsGalleryOpen(true)}
+        playlist={playlist}
+        currentTrackIndex={currentTrackIndex}
+        audioState={audioState}
+        onSelectTrackIndex={(idx) => playTrackAtIndex(idx, true)}
       >
         {currentDeck === 'pioneer' && (
           <PioneerUnit

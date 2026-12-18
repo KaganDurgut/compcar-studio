@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { DeckId } from '../types/audio';
+import { DeckId, AudioTrack } from '../types/audio';
+import { AudioEngineState } from '../audio/audioEngine';
 import { SUPPORTED_DECKS } from '../data/constants';
 import {
   saveCustomWallpaper,
   loadCustomWallpaper,
   clearCustomWallpaper,
 } from '../utils/wallpaperStorage';
+import { ShowcaseWidgetLayer } from './widgets/ShowcaseWidgetLayer';
 import {
   Sliders,
   Music,
@@ -20,12 +22,38 @@ import {
   Upload,
   Trash2,
   Check,
+  ZoomIn,
+  RotateCcw,
+  Sparkles,
 } from 'lucide-react';
 
 export type BackgroundThemeId = 'oled' | 'ambient' | 'carbon' | 'wood' | 'rainy' | 'custom';
 
 const BG_THEME_KEY = 'compcar_bg_theme';
 const BG_BRIGHTNESS_KEY = 'compcar_bg_brightness';
+const DECK_SCALES_KEY = 'compcar_deck_scales_v1';
+
+const MIN_DECK_SCALE = 65;
+const MAX_DECK_SCALE = 115;
+
+function loadDeckScales(): Partial<Record<DeckId, number>> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(DECK_SCALES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const sanitized: Partial<Record<DeckId, number>> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const num = Number(v);
+      if (Number.isFinite(num)) {
+        sanitized[k as DeckId] = Math.max(MIN_DECK_SCALE, Math.min(MAX_DECK_SCALE, Math.round(num)));
+      }
+    }
+    return sanitized;
+  } catch {
+    return {};
+  }
+}
 
 const BUILTIN_THEMES: Array<{
   id: Exclude<BackgroundThemeId, 'custom'>;
@@ -73,6 +101,10 @@ interface WebPlayerContainerProps {
   onOpenLoader: () => void;
   onOpenAbout: () => void;
   onOpenGallery?: () => void;
+  playlist: AudioTrack[];
+  currentTrackIndex: number;
+  audioState: AudioEngineState;
+  onSelectTrackIndex: (index: number) => void;
   children: React.ReactNode;
 }
 
@@ -83,12 +115,38 @@ export const DesktopDecorContainer: React.FC<WebPlayerContainerProps> = ({
   onOpenLoader,
   onOpenAbout,
   onOpenGallery,
+  playlist,
+  currentTrackIndex,
+  audioState,
+  onSelectTrackIndex,
   children,
 }) => {
   const isElectron = Boolean(typeof window !== 'undefined' && window.electronAPI?.isElectron);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isHeaderRevealed, setIsHeaderRevealed] = useState(false);
+  const [isWidgetDockPinned, setIsWidgetDockPinned] = useState(false);
+
+  // Per-deck scale state (65% - 115%, persisted per DeckId)
+  const [deckScales, setDeckScales] = useState<Partial<Record<DeckId, number>>>(loadDeckScales);
+  const currentDeckScale = deckScales[currentDeck] ?? 100;
+
+  const setCurrentDeckScale = useCallback(
+    (nextScale: number) => {
+      const clamped = Math.max(MIN_DECK_SCALE, Math.min(MAX_DECK_SCALE, Math.round(nextScale)));
+      setDeckScales((prev) => ({ ...prev, [currentDeck]: clamped }));
+    },
+    [currentDeck]
+  );
+
+  // Persist per-deck scales to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(DECK_SCALES_KEY, JSON.stringify(deckScales));
+    } catch {
+      // Safe storage
+    }
+  }, [deckScales]);
 
   // Background customization state (persisted)
   const [bgTheme, setBgTheme] = useState<BackgroundThemeId>(() => {
@@ -174,7 +232,10 @@ export const DesktopDecorContainer: React.FC<WebPlayerContainerProps> = ({
       window.electronAPI?.isFullScreen().then((full) => setIsFullscreen(Boolean(full)));
       const unsub = window.electronAPI?.onFullScreenChange((full) => {
         setIsFullscreen(full);
-        if (!full) setIsHeaderRevealed(false);
+        if (!full) {
+          setIsHeaderRevealed(false);
+          setIsWidgetDockPinned(false);
+        }
       });
       return () => {
         if (unsub) unsub();
@@ -184,7 +245,10 @@ export const DesktopDecorContainer: React.FC<WebPlayerContainerProps> = ({
     const handleWebFsChange = () => {
       const full = Boolean(document.fullscreenElement);
       setIsFullscreen(full);
-      if (!full) setIsHeaderRevealed(false);
+      if (!full) {
+        setIsHeaderRevealed(false);
+        setIsWidgetDockPinned(false);
+      }
     };
     document.addEventListener('fullscreenchange', handleWebFsChange);
     return () => document.removeEventListener('fullscreenchange', handleWebFsChange);
@@ -454,7 +518,7 @@ export const DesktopDecorContainer: React.FC<WebPlayerContainerProps> = ({
             </button>
 
             {isBgPopoverOpen && (
-              <div className="absolute right-0 mt-2.5 w-80 rounded-2xl bg-zinc-950/95 border border-zinc-700/90 shadow-[0_24px_60px_rgba(0,0,0,0.9)] backdrop-blur-xl p-4 z-50 animate-fadeIn">
+              <div className="absolute right-0 mt-2.5 w-80 max-h-[82vh] overflow-y-auto rounded-2xl bg-zinc-950/95 border border-zinc-700/90 shadow-[0_24px_60px_rgba(0,0,0,0.9)] backdrop-blur-xl p-4 z-50 animate-fadeIn">
                 <div className="flex items-center justify-between border-b border-zinc-800 pb-2 mb-3">
                   <div>
                     <div className="text-xs font-bold text-white">Ortam &amp; Arka Plan</div>
@@ -496,6 +560,49 @@ export const DesktopDecorContainer: React.FC<WebPlayerContainerProps> = ({
                       </button>
                     );
                   })}
+                </div>
+
+                {/* Per-Deck Scale Slider (65% - 115%) */}
+                <div className="p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-800 mb-3">
+                  <div className="flex items-center justify-between text-[11px] font-mono mb-1.5">
+                    <span className="text-zinc-300 flex items-center gap-1.5 font-semibold">
+                      <ZoomIn className="w-3.5 h-3.5 text-cyan-400" />
+                      Teyp Boyutu / Ölçek
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-cyan-400 font-bold">%{currentDeckScale}</span>
+                      <button
+                        type="button"
+                        onClick={() => setCurrentDeckScale(100)}
+                        disabled={currentDeckScale === 100}
+                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold flex items-center gap-1 border transition-colors ${
+                          currentDeckScale === 100
+                            ? 'bg-zinc-900 text-zinc-600 border-zinc-800 cursor-default'
+                            : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border-zinc-700 cursor-pointer'
+                        }`}
+                        title="Ölçeği %100'e Sıfırla"
+                      >
+                        <RotateCcw className="w-2.5 h-2.5" />
+                        %100 Sıfırla
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={MIN_DECK_SCALE}
+                    max={MAX_DECK_SCALE}
+                    step="1"
+                    value={currentDeckScale}
+                    onChange={(e) => setCurrentDeckScale(parseInt(e.target.value, 10))}
+                    className="w-full h-1.5 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-cyan-400"
+                  />
+                  <div className="flex items-center justify-between text-[9px] font-mono text-zinc-500 mt-1">
+                    <span>%65</span>
+                    <span className="truncate max-w-[140px] text-zinc-400">
+                      {SUPPORTED_DECKS[currentDeck]?.name}
+                    </span>
+                    <span>%115</span>
+                  </div>
                 </div>
 
                 {/* Background Brightness Slider (10% - 100%) */}
@@ -556,6 +663,22 @@ export const DesktopDecorContainer: React.FC<WebPlayerContainerProps> = ({
             )}
           </div>
 
+          {/* Fullscreen Widgets Dock Toggle (Only in Fullscreen Showcase Mode) */}
+          {isFullscreen && (
+            <button
+              onClick={() => setIsWidgetDockPinned((v) => !v)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
+                isWidgetDockPinned
+                  ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50'
+                  : 'bg-zinc-800/90 hover:bg-zinc-700 text-zinc-200 border-zinc-700/60'
+              }`}
+              title="Vitrin Widgetlar Panelini Göster / Gizle"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+              <span className="hidden md:inline">Widgetlar</span>
+            </button>
+          )}
+
           {/* Fullscreen Showcase Toggle (Works in Both Electron & Web, F11 / ESC) */}
           <button
             onClick={toggleFullscreen}
@@ -606,12 +729,32 @@ export const DesktopDecorContainer: React.FC<WebPlayerContainerProps> = ({
       <main className="relative z-10 flex-1 w-full flex items-center justify-center py-6">
         <div
           className={`transition-all duration-300 transform ${
-            isFullscreen ? 'scale-105 md:scale-115 lg:scale-125' : 'scale-100 sm:scale-105 md:scale-110'
+            isFullscreen ? 'scale-105 md:scale-110' : 'scale-100'
           }`}
         >
-          {children}
+          <div
+            className="transition-transform duration-200 ease-out will-change-transform"
+            style={{
+              transform: `scale(${currentDeckScale / 100})`,
+              transformOrigin: 'center center',
+            }}
+          >
+            {children}
+          </div>
         </div>
       </main>
+
+      {/* ========================================================= */}
+      {/* FULLSCREEN SHOWCASE WIDGET LAYER (ONLY IN FULLSCREEN)     */}
+      {/* ========================================================= */}
+      <ShowcaseWidgetLayer
+        isFullscreen={isFullscreen}
+        isDockForcedOpen={isWidgetDockPinned}
+        playlist={playlist}
+        currentTrackIndex={currentTrackIndex}
+        audioState={audioState}
+        onSelectTrackIndex={onSelectTrackIndex}
+      />
 
       {/* ========================================================= */}
       {/* FOOTER (HIDDEN IN FULLSCREEN SHOWCASE MODE)               */}
