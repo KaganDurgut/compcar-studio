@@ -3,7 +3,7 @@
   "description": "Retro & modern OEM car stereo simulator with Web Audio DSP engine and Electron Desktop/Widget mode.",
   "author": "Kağan Durgut",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.2.0",
   "type": "module",
   "main": "electron-main.js",
   "scripts": {

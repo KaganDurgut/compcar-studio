@@ -1,11 +1,11 @@
-# 📻 CompCar Studio v2.1.0
+# 📻 CompCar Studio v2.2.0
 
 <p align="center">
   <strong>8 ikonik otomobil teybini birebir fabrika çıkışı OEM donanım kasaları, Tam Ekran Vitrin Modu ve Web Audio DSP motoruyla masaüstünüzde yaşatan ses simülatörü.</strong>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-2.1.0-06B6D4?style=for-the-badge" alt="Version 2.1.0" />
+  <img src="https://img.shields.io/badge/Version-2.2.0-06B6D4?style=for-the-badge" alt="Version 2.2.0" />
   <img src="https://img.shields.io/badge/OEM%20Units-8%20Models-7DA838?style=for-the-badge" alt="8 OEM Units" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19" />
   <img src="https://img.shields.io/badge/Electron-Fullscreen%20Showcase-47848F?style=for-the-badge&logo=electron&logoColor=white" alt="Electron" />
@@ -16,7 +16,7 @@
 
 ## ✨ Genel Bakış
 
-**CompCar Studio v2.1.0**, otomotiv dünyasının **8 efsanevi fabrika çıkışı ana ünitesini (head unit)** gerçek referans donanım fotoğraflarına birebir sadık **SVG tabanlı kasa geometrileri, gerçek malzeme dokuları** (mat soft-touch ABS, piyano-siyah cam yansıması, fırçalanmış alüminyum, krom çerçeveler), sürüklemeli rotary potansiyometreler, **saf binary FLAC/M4A/MP3/WAV metadata & gömülü kapak ayrıştırıcı** ve **Web Audio API DSP motoru** ile Windows masaüstüne ve web tarayıcısına getirir.
+**CompCar Studio v2.2.0**, otomotiv dünyasının **8 efsanevi fabrika çıkışı ana ünitesini (head unit)** gerçek referans donanım fotoğraflarına birebir sadık **SVG tabanlı kasa geometrileri, gerçek malzeme dokuları** (mat soft-touch ABS, piyano-siyah cam yansıması, fırçalanmış alüminyum, krom çerçeveler), sürüklemeli rotary potansiyometreler, **Tam Ekran Vitrin Widget Katmanı**, **saf binary FLAC/M4A/MP3/WAV metadata & gömülü kapak ayrıştırıcı** ve **Web Audio API DSP motoru** ile Windows masaüstüne ve web tarayıcısına getirir.
 
 ---
 
@@ -38,6 +38,14 @@
 ## 🖥️ Masaüstü Vitrin Modu, Arka Plan & Ses Motoru
 
 * **Normal Pencere + Tam Ekran Vitrin Modu (`F11` / `ESC`):** Çerçevesiz, üst bardan sürüklenebilir masaüstü penceresi ve tek tuşla **Tam Ekran Vitrin Modu**. Tam ekranda üst kontrol barı ve alt bilgi şeridi otomatik gizlenir; fare ekranın üst kenarına yaklaştığında üst bar zarifçe süzülür, **`ESC`** ile anında normal pencereye dönülür.
+* **Tam Ekran Vitrin Modu Widget Katmanı *(v2.2.0)*:** Tam ekran modundayken ekranın alt kenarından süzülen **Widgetlar** paneliyle tek tıkla açılıp kapatılabilen, serbestçe **sürüklenebilir**, sağ alt köşeden **boyutlandırılabilir** ve `localStorage` üzerinde kalıcı saklanan 5 dekoratif widget:
+  * **Tekli CD Kartoneti (Jewel Case):** Sol tırtıklı şeffaf akrilik menteşe, klips tırnakları, çapraz cam yansıması, gömülü albüm kapağı veya kapak yoksa gerçekçi gümüş **boş Compact Disc** görünümü (`Şeffaf` / `Füme` stilleri).
+  * **3'lü CD Rafı (CD Shelf):** Koyu ahşap / fırçalanmış alüminyum / füme cam raf üzerinde ortada aktif (büyük ve önde), solda önceki ve sağda sonraki parçanın CD kartoneti; yönlü carousel animasyonu ve yan kartonete tıklayarak doğrudan parça geçişi.
+  * **Canlı VU Metre:** `audioEngine` `AnalyserNode` bağlı **Klasik Analog İbreli** (amber çift L/R dB), **LED Bar** (peak-hold) ve **Minimal Dijital Spektrum** stilleri.
+  * **Saat:** **Dijital OLED** (saniye aç/kapa), **Klasik Analog** ve **Retro 7-Segment / Amber Kokpit** stilleri.
+  * **Takvim:** Türkçe ay/gün isimleriyle **Kompakt Aylık Izgara** ve **Minimal Gün/Tarih Kartı** stilleri.
+  * **Gelişmiş Widget Ayar Çubuğu:** Hover köprüsü ve akıllı kapanma gecikmesi sayesinde kesintisiz stil değiştirme, opaklık kaydırıcısı ve gizleme kontrolü.
+* **Teyp Ölçekleme (`Deck Scale %65–%115`) *(v2.2.0)*:** Özellikle 2-DIN üniteler için **Arka Plan / Görünüm** panelinden her teyp için ayrı ayrı kaydedilen keskin ölçekleme kaydırıcısı ve tek tıkla `%100 Sıfırla` butonu.
 * **Dekoratif Arka Plan Temaları, Parlaklık & Özel Görsel:** Üst bardaki **Arka Plan** panelinden 5 hazır tema (*Saf OLED Siyah*, *Aktif Teyp Rengine Duyarlı Gece Kokpit & Ambient*, *Fırçalanmış Karbon Stüdyo*, *Klasik Ahşap/Deri Konsol*, *Yağmurlu Gece / Şehir Işıkları*), teybi karartmadan yalnızca arka planı ayarlayan **%10–100 Arka Plan Parlaklık Kaydırıcısı** ve **IndexedDB'de kalıcı saklanan Özel Görsel Yükleme (`.jpg`, `.png`, `.webp`)** desteği.
 * **Saf Binary Çoklu Format Metadata & Kapak Ayrıştırıcı:** Harici kütüphane olmadan dinamik `Blob.slice()` ile **FLAC** (`VORBIS_COMMENT` + `PICTURE`), **M4A/MP4** (`moov/udta/meta/ilst`), **MP3** (`ID3v2.2 / v2.3 / v2.4`) ve **WAV** (`LIST/INFO` + ID3) dosyalarından parça adı, sanatçı, albüm ve yüksek çözünürlüklü gömülü kapak okur; bellek sızıntılarını `URL.revokeObjectURL()` ile önler.
 * **Web Audio API DSP Motoru:** Tek aşamalı `MasterGainNode` kalibrasyonu, 7-Bant ISO Grafik Ekolayzer (`63Hz–16kHz`), 55Hz Sub-Bass, Sound Retriever, Loudness, Stereo Balans, analog FM parazit üreteci ve CORS-öncelikli akıllı canlı radyo akışı.
@@ -83,7 +91,7 @@ npm run build
 npm run dist:win
 ```
 
-`npm run dist:win` komutu `release/` klasörü altında şu iki Windows x64 dosyasını (`v2.1.0`) üretir:
+`npm run dist:win` komutu `release/` klasörü altında şu iki Windows x64 dosyasını (`v2.2.0`) üretir:
 * `release/Compcar-Studio-Setup.exe` — Standart NSIS kurulum sihirbazı
 * `release/Compcar-Studio-Portable.exe` — Kurulumsuz taşınabilir masaüstü uygulaması
 

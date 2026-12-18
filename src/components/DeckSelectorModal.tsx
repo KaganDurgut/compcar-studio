@@ -102,7 +102,7 @@ export const DeckSelectorModal: React.FC<DeckSelectorModalProps> = ({
                   <span className={`font-semibold transition-colors ${
                     isSelected ? 'text-emerald-400 font-bold' : 'text-blue-400 group-hover:text-blue-300'
                   }`}>
-                    {isSelected ? '✓ Aktif Ünite' : 'Teybi Seç &rarr;'}
+                    {isSelected ? '✓ Aktif Ünite' : 'Teybi Seç'}
                   </span>
                 </div>
               </div>
@@ -111,8 +111,7 @@ export const DeckSelectorModal: React.FC<DeckSelectorModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="pt-3 border-t border-zinc-800 flex items-center justify-between text-xs text-zinc-500">
-          <span>Seçilen teyp Web simülatöründe anında aktif olur.</span>
+        <div className="pt-3 border-t border-zinc-800 flex items-center justify-end text-xs text-zinc-500">
           <button
             onClick={onClose}
             className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold cursor-pointer transition-colors"

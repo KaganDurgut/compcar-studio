@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Palette, X, GripHorizontal } from 'lucide-react';
 
 interface DraggableResizableWidgetProps {
@@ -24,6 +24,8 @@ interface DraggableResizableWidgetProps {
   children: React.ReactNode;
 }
 
+const HOVER_HIDE_DELAY_MS = 260;
+
 export const DraggableResizableWidget: React.FC<DraggableResizableWidgetProps> = ({
   title,
   styleLabel,
@@ -48,13 +50,58 @@ export const DraggableResizableWidget: React.FC<DraggableResizableWidgetProps> =
 }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [isToolbarInteracting, setIsToolbarInteracting] = useState(false);
+
   const containerRef = useRef<HTMLDivElement>(null);
+  const hideTimerRef = useRef<number | null>(null);
+
+  const clearHideTimer = () => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearHideTimer();
+  }, []);
+
+  const handleMouseEnter = () => {
+    clearHideTimer();
+    setIsHovered(true);
+  };
+
+  const handleMouseLeave = () => {
+    clearHideTimer();
+    hideTimerRef.current = window.setTimeout(() => {
+      setIsHovered(false);
+      hideTimerRef.current = null;
+    }, HOVER_HIDE_DELAY_MS);
+  };
+
+  const handleToolbarPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    clearHideTimer();
+    onFocus();
+    setIsToolbarInteracting(true);
+
+    const endInteraction = () => {
+      setIsToolbarInteracting(false);
+      window.removeEventListener('pointerup', endInteraction);
+      window.removeEventListener('pointercancel', endInteraction);
+    };
+
+    window.addEventListener('pointerup', endInteraction);
+    window.addEventListener('pointercancel', endInteraction);
+  };
 
   const handleDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     if (
       target.closest('button') ||
       target.closest('input') ||
+      target.closest('[data-widget-toolbar="true"]') ||
       target.closest('[data-resize-handle="true"]')
     ) {
       return;
@@ -118,9 +165,13 @@ export const DraggableResizableWidget: React.FC<DraggableResizableWidgetProps> =
     window.addEventListener('pointerup', handlePointerUp);
   };
 
+  const isToolbarVisible = isHovered || isDragging || isResizing || isToolbarInteracting;
+
   return (
     <div
       ref={containerRef}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
       onPointerDown={handleDragStart}
       className={`fixed pointer-events-auto group/widget select-none transition-shadow duration-200 ${
         isDragging ? 'cursor-grabbing' : 'cursor-grab'
@@ -130,67 +181,75 @@ export const DraggableResizableWidget: React.FC<DraggableResizableWidgetProps> =
         top: `${y}px`,
         width: `${width}px`,
         height: `${height}px`,
-        zIndex,
+        zIndex: isToolbarVisible ? zIndex + 10 : zIndex,
       }}
     >
-      {/* Floating Hover Mini-Toolbar */}
+      {/* Floating Hover Mini-Toolbar with Invisible Hover Bridge (pb-2.5) */}
       <div
-        className={`absolute -top-9 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 px-2 py-1 rounded-xl bg-zinc-950/92 border border-zinc-700/80 shadow-2xl backdrop-blur-md whitespace-nowrap transition-all duration-200 ${
-          isDragging || isResizing
-            ? 'opacity-100 translate-y-0'
-            : 'opacity-0 translate-y-1 pointer-events-none group-hover/widget:opacity-100 group-hover/widget:translate-y-0 group-hover/widget:pointer-events-auto'
+        data-widget-toolbar="true"
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        onPointerDown={handleToolbarPointerDown}
+        className={`absolute bottom-full left-1/2 -translate-x-1/2 pb-2.5 z-50 transition-all duration-200 ${
+          isToolbarVisible
+            ? 'opacity-100 translate-y-0 pointer-events-auto'
+            : 'opacity-0 translate-y-1 pointer-events-none'
         }`}
       >
-        <span className="text-[10px] font-bold text-zinc-400 flex items-center gap-1 pr-1 border-r border-zinc-800">
-          <GripHorizontal className="w-3 h-3 text-zinc-500" />
-          {title}
-        </span>
+        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-zinc-950/95 border border-zinc-700/85 shadow-2xl backdrop-blur-md whitespace-nowrap cursor-default">
+          <span className="text-[10px] font-bold text-zinc-400 flex items-center gap-1 pr-1 border-r border-zinc-800">
+            <GripHorizontal className="w-3 h-3 text-zinc-500" />
+            {title}
+          </span>
 
-        {/* Style Switcher */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onCycleStyle();
-          }}
-          className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-zinc-800/90 hover:bg-zinc-700 text-[10px] font-medium text-cyan-300 transition-colors cursor-pointer"
-          title="Stil Değiştir"
-        >
-          <Palette className="w-3 h-3" />
-          <span>{styleLabel}</span>
-        </button>
+          {/* Style Switcher */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onCycleStyle();
+            }}
+            className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-zinc-800/90 hover:bg-zinc-700 text-[10px] font-medium text-cyan-300 transition-colors cursor-pointer"
+            title="Stil Değiştir"
+          >
+            <Palette className="w-3 h-3" />
+            <span>{styleLabel}</span>
+          </button>
 
-        {extraToolbarControl}
+          {extraToolbarControl}
 
-        {/* Opacity Slider */}
-        <div
-          className="flex items-center gap-1 px-1 border-l border-zinc-800"
-          title={`Opaklık: %${Math.round(opacity * 100)}`}
-        >
-          <input
-            type="range"
-            min="35"
-            max="100"
-            step="5"
-            value={Math.round(opacity * 100)}
-            onChange={(e) => onOpacityChange(parseInt(e.target.value, 10) / 100)}
-            onPointerDown={(e) => e.stopPropagation()}
-            className="w-12 h-1 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-cyan-400"
-          />
+          {/* Opacity Slider */}
+          <div
+            className="flex items-center gap-1.5 px-1.5 border-l border-zinc-800"
+            title={`Opaklık: %${Math.round(opacity * 100)}`}
+          >
+            <input
+              type="range"
+              min="35"
+              max="100"
+              step="5"
+              value={Math.round(opacity * 100)}
+              onChange={(e) => onOpacityChange(parseInt(e.target.value, 10) / 100)}
+              className="w-14 h-1.5 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-cyan-400"
+            />
+            <span className="text-[9px] font-mono text-zinc-400 w-7 text-right">
+              %{Math.round(opacity * 100)}
+            </span>
+          </div>
+
+          {/* Close / Hide Button */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            className="p-0.5 rounded-md text-zinc-400 hover:text-white hover:bg-rose-600/80 transition-colors cursor-pointer"
+            title="Widget'ı Gizle"
+          >
+            <X className="w-3 h-3" />
+          </button>
         </div>
-
-        {/* Close / Hide Button */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onClose();
-          }}
-          className="p-0.5 rounded-md text-zinc-400 hover:text-white hover:bg-rose-600/80 transition-colors cursor-pointer"
-          title="Widget'ı Gizle"
-        >
-          <X className="w-3 h-3" />
-        </button>
       </div>
 
       {/* Widget Content Surface */}
@@ -198,7 +257,9 @@ export const DraggableResizableWidget: React.FC<DraggableResizableWidgetProps> =
         className={`w-full h-full relative rounded-xl transition-all duration-150 ${
           isDragging || isResizing
             ? 'ring-1 ring-cyan-400/60'
-            : 'ring-1 ring-transparent group-hover/widget:ring-white/15'
+            : isToolbarVisible
+              ? 'ring-1 ring-white/15'
+              : 'ring-1 ring-transparent'
         }`}
         style={{ opacity }}
       >
@@ -210,8 +271,8 @@ export const DraggableResizableWidget: React.FC<DraggableResizableWidgetProps> =
         data-resize-handle="true"
         onPointerDown={handleResizeStart}
         title="Boyutlandırmak için sürükleyin"
-        className={`absolute -bottom-1 -right-1 w-5 h-5 z-40 cursor-se-resize flex items-end justify-end p-1 transition-opacity duration-200 ${
-          isResizing ? 'opacity-100' : 'opacity-0 group-hover/widget:opacity-100'
+        className={`absolute -bottom-1 -right-1 w-5 h-5 z-50 cursor-se-resize flex items-end justify-end p-1 transition-opacity duration-200 ${
+          isResizing || isToolbarVisible ? 'opacity-100' : 'opacity-0'
         }`}
       >
         <svg viewBox="0 0 12 12" className="w-3 h-3 text-cyan-400 drop-shadow">
