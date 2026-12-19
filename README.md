@@ -37,7 +37,6 @@
 
 ### 🎛️ Kullanılabilirlik İyileştirmeleri
 * **Pencere Sürükleme Tutamacı (`Grip Dots`):** Üst kontrol barında **`Galeri`** ve **`Ekolayzer`** butonları arasına minimalist sürükleme noktaları (`GripHorizontal`) eklenerek Electron penceresinin tutulup taşınabileceği alan netleştirildi.
-* **Fiat Egea Galeri Başlık Temizliği:** Teyp galerisindeki Fiat Egea Uconnect kartının alt başlığı sadeleştirilerek **`Matte Black Infotainment`** olarak güncellendi.
 
 ---
 
