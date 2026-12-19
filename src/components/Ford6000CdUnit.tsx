@@ -13,6 +13,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Phone } from 'lucide-react';
 import { audioEngine, AudioEngineState } from '../audio/audioEngine';
+import { mediaBridge } from '../audio/mediaBridge';
 import { RADIO_STATIONS } from '../data/constants';
 import { MarqueeText } from './MarqueeText';
 
@@ -81,7 +82,9 @@ export const Ford6000CdUnit: React.FC<Ford6000CdUnitProps> = ({
 
   const handleNext = () => {
     if (!isPowerOn) return;
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.next();
+    } else if (audioState.source === 'local') {
       if (onNextTrack) onNextTrack();
     } else {
       audioEngine.nextStation();
@@ -90,10 +93,24 @@ export const Ford6000CdUnit: React.FC<Ford6000CdUnitProps> = ({
 
   const handlePrev = () => {
     if (!isPowerOn) return;
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.prev();
+    } else if (audioState.source === 'local') {
       if (onPrevTrack) onPrevTrack();
     } else {
       audioEngine.prevStation();
+    }
+  };
+
+  const handlePhoneBtMode = () => {
+    if (!isPowerOn) return;
+    audioEngine.playDeckRotaryTick();
+    if (audioState.source === 'bt') {
+      audioEngine.selectStation(selectedStationIndex);
+      flashNotice('FM RADIO');
+    } else {
+      audioEngine.enterBtMode();
+      flashNotice('BT AUDIO');
     }
   };
 
@@ -413,6 +430,14 @@ export const Ford6000CdUnit: React.FC<Ford6000CdUnitProps> = ({
                   menuNotice
                 ) : audioState.source === 'radio' ? (
                   <MarqueeText text={`${displayFreq}  ${currentStation?.name || ''}`} />
+                ) : audioState.source === 'bt' ? (
+                  <MarqueeText
+                    text={
+                      audioState.btConnected
+                        ? `${audioState.trackTitle || 'BT STREAM'} - ${audioState.artist || 'BT'}`
+                        : 'BT: SPOTIFY / YT'
+                    }
+                  />
                 ) : audioState.source === 'local' ? (
                   <MarqueeText
                     text={`${audioState.trackTitle || 'TRACK 01'} - ${audioState.artist || 'CD'}`}
@@ -428,10 +453,22 @@ export const Ford6000CdUnit: React.FC<Ford6000CdUnitProps> = ({
               <span className="text-[19px] font-bold tracking-[0.06em] leading-none mt-0.5">
                 {isMuted
                   ? 'MUTE'
+                  : audioState.source === 'bt'
+                  ? audioState.btConnected
+                    ? audioState.btProvider === 'spotify'
+                      ? 'SPTFY'
+                      : audioState.btProvider === 'ytmusic'
+                      ? 'YTMUS'
+                      : 'BT'
+                    : 'BT--'
                   : audioState.source === 'local'
                   ? isFlacTrack
                     ? 'FLAC'
                     : 'CD 01'
+                  : audioState.radioStatus === 'connecting'
+                  ? 'WAIT..'
+                  : audioState.radioStatus === 'error'
+                  ? 'NO SIG'
                   : `${activeBand}--${selectedStationIndex + 1}`}
               </span>
               <div className="flex items-center gap-2 text-[8px] font-black tracking-wider leading-none opacity-85">
@@ -702,9 +739,9 @@ export const Ford6000CdUnit: React.FC<Ford6000CdUnitProps> = ({
           TA
         </button>
         <button
-          onClick={handleToggleMute}
-          className={`${wingKeyClass(isMuted)} rounded-b-[3px]`}
-          title="Telefon / Sustur (MUTE)"
+          onClick={handlePhoneBtMode}
+          className={`${wingKeyClass(audioState.source === 'bt')} rounded-b-[3px]`}
+          title="Bluetooth Audio (Spotify / YouTube Music)"
         >
           <Phone className="w-4 h-4 -rotate-12 fill-current" strokeWidth={1.8} />
         </button>

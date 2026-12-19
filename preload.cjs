@@ -26,4 +26,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Native File Dialogs
   selectAudioFiles: () => ipcRenderer.invoke('select-audio-files'),
   selectAudioFolder: () => ipcRenderer.invoke('select-audio-folder'),
+
+  // Live System Media Bridge (Spotify / YouTube Music via Windows SMTC)
+  media: {
+    getState: () => ipcRenderer.invoke('media-get-state'),
+    sendCommand: (command) => ipcRenderer.send('media-command', command),
+    openApp: (provider) => ipcRenderer.invoke('media-open-app', provider),
+    onUpdate: (callback) => {
+      const listener = (_event, state) => callback(state);
+      ipcRenderer.on('media-session-update', listener);
+      return () => {
+        ipcRenderer.removeListener('media-session-update', listener);
+      };
+    },
+  },
 });

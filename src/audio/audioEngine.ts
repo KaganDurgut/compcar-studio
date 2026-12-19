@@ -1,20 +1,27 @@
 /**
- * CompCar Studio - Audio Engine (Web Audio API)
+ * CompCar Studio - Audio Engine (Web Audio API + HLS.js + Dual Radio Path + BT Media Bridge)
  * High-precision car stereo DSP audio graph:
  * - Single-stage Master Gain volume calibration (audioElement.volume locked at 1.0)
- * - Smart CORS handling for live radio streams with seamless non-CORS fallback
+ * - Smart CORS + HLS.js live radio engine with dedicated non-CORS fallback audio element
+ *   so non-CORS streams are NEVER silenced by MediaElementAudioSourceNode tainting
+ * - Automatic primary -> fallback URL failover with clear status ('connecting' | 'live' | 'error')
+ * - Live Spotify / YouTube Music Bluetooth Audio sync via Windows SMTC Media Bridge
  * - Procedural Analog FM Static/Cackle Audio Generator (Continuous & 250ms Tuning Burst)
  * - 7-Band Graphic Equalizer with BiquadFilterNodes (ISO 63Hz - 16kHz)
  * - Pioneer Sound Retriever (Harmonic Exciter) & 55Hz Sub Bass Filter
  * - Dynamic Loudness & Stereo Balance PannerNode (persisted to localStorage)
  * - Realtime FFT AnalyserNode for OEM Visualizers
- * - Centralized Station Index & Power Lock state across all head units
+ * - Centralized Station Index, Volume/Mute & Power Lock state across all head units
  * - Clean requestAnimationFrame lifecycle & Blob URL revocation helper
  */
 
+import Hls from 'hls.js';
 import { EQ_FREQUENCIES, PIONEER_EQ_PRESETS, RADIO_STATIONS } from '../data/constants';
+import { mediaBridge } from './mediaBridge';
+import type { MediaProvider, SystemMediaState } from '../types/electron';
 
-export type PlaybackSource = 'radio' | 'local' | 'standby';
+export type PlaybackSource = 'radio' | 'local' | 'bt' | 'standby';
+export type RadioStatus = 'idle' | 'connecting' | 'live' | 'error';
 
 export interface AudioEngineState {
   isPlaying: boolean;
@@ -35,6 +42,22 @@ export interface AudioEngineState {
   artist: string;
   album: string;
   coverArtUrl: string | null;
+  // Live Radio status
+  radioStatus: RadioStatus;
+  radioError: string | null;
+  radioUsingFallback: boolean;
+  // BT Audio (Spotify / YouTube Music) status
+  btAvailable: boolean;
+  btConnected: boolean;
+  btProvider: MediaProvider;
+  btAppName: string;
+  btStatusMessage: string;
+}
+
+interface RadioCandidate {
+  url: string;
+  cors: boolean;
+  isFallback: boolean;
 }
 
 const STORAGE_KEYS = {
@@ -48,10 +71,28 @@ const STORAGE_KEYS = {
   SOUND_RETRV: 'compcar_audio_sound_retrv',
 };
 
+const RADIO_CONNECT_TIMEOUT_MS = 9000;
+
+function isHlsStreamUrl(url: string): boolean {
+  return /\.m3u8(\?|$)/i.test(url);
+}
+
 class AudioEngine {
   private ctx: AudioContext | null = null;
+  /** Primary audio element routed through Web Audio DSP + FFT AnalyserNode */
   private audioElement: HTMLAudioElement;
+  /** Secondary unrouted audio element for non-CORS live radio fallback (never silenced by Web Audio taint) */
+  private directRadioElement: HTMLAudioElement;
   private mediaSourceNode: MediaElementAudioSourceNode | null = null;
+
+  // HLS.js controller
+  private hlsInstance: Hls | null = null;
+  private usingDirectRadio = false;
+  private radioCandidates: RadioCandidate[] = [];
+  private radioCandidateIndex = 0;
+  private radioConnectTimer: number | null = null;
+  private radioSessionToken = 0;
+  private lastDirectRadioUrl: string | null = null;
 
   // DSP Filter Nodes (7-Band Graphic EQ)
   private eqFilters: BiquadFilterNode[] = [];
@@ -72,13 +113,9 @@ class AudioEngine {
   private staticSourceNode: AudioBufferSourceNode | null = null;
   private burstSourceNode: AudioBufferSourceNode | null = null;
 
-  // CORS fallback tracking for live radio streams
-  private activeRadioUrl: string | null = null;
-  private currentStreamCorsFailed = false;
-  private corsRetryInFlight = false;
-
   // Audio State
   private state: AudioEngineState;
+  private lastNonZeroVolume = 0.35;
 
   private listeners: Set<(state: AudioEngineState) => void> = new Set();
   private onEndedCallbacks: Set<() => void> = new Set();
@@ -96,6 +133,10 @@ class AudioEngine {
     const savedStatic = this.loadPersistedBool(STORAGE_KEYS.FM_STATIC, false);
     const savedSubBass = this.loadPersistedBool(STORAGE_KEYS.SUB_BASS, true);
     const savedRtrv = this.loadPersistedBool(STORAGE_KEYS.SOUND_RETRV, true);
+
+    if (savedVol > 0) this.lastNonZeroVolume = savedVol;
+
+    const initialBt = mediaBridge.getState();
 
     this.state = {
       isPlaying: false,
@@ -116,6 +157,14 @@ class AudioEngine {
       artist: '',
       album: '',
       coverArtUrl: null,
+      radioStatus: 'idle',
+      radioError: null,
+      radioUsingFallback: false,
+      btAvailable: initialBt.available,
+      btConnected: initialBt.connected,
+      btProvider: initialBt.provider,
+      btAppName: initialBt.sourceApp,
+      btStatusMessage: initialBt.statusMessage || '',
     };
 
     this.audioElement = new Audio();
@@ -124,8 +173,52 @@ class AudioEngine {
     // Keep element volume at 1.0; MasterGainNode controls output level without double attenuation
     this.audioElement.volume = 1.0;
 
+    // Dedicated unrouted element for non-CORS fallback radio playback
+    this.directRadioElement = new Audio();
+    this.directRadioElement.preload = 'auto';
+    this.directRadioElement.removeAttribute('crossorigin');
+    this.directRadioElement.volume = savedVol;
+
     this.setupAudioElementEvents();
+    this.setupDirectRadioEvents();
     this.setupAutoResume();
+    this.setupMediaBridgeSync();
+  }
+
+  private setupMediaBridgeSync(): void {
+    mediaBridge.subscribe((bt: SystemMediaState) => {
+      this.applyBtSnapshot(bt);
+    });
+  }
+
+  private applyBtSnapshot(bt: SystemMediaState): void {
+    this.state.btAvailable = bt.available;
+    this.state.btConnected = bt.connected;
+    this.state.btProvider = bt.provider;
+    this.state.btAppName = bt.sourceApp;
+    this.state.btStatusMessage = bt.statusMessage || '';
+
+    if (this.state.source === 'bt') {
+      if (bt.connected) {
+        this.state.trackTitle = bt.title || 'Medya Oynatılıyor';
+        this.state.artist = bt.artist || mediaBridge.getProviderLabel(bt.provider, bt.sourceApp);
+        this.state.album = bt.album || mediaBridge.getProviderLabel(bt.provider, bt.sourceApp);
+        this.state.coverArtUrl = bt.coverArtUrl;
+        this.state.currentTime = Number.isFinite(bt.position) ? bt.position : 0;
+        this.state.duration = Number.isFinite(bt.duration) ? bt.duration : 0;
+        this.state.isPlaying = this.state.isPowerOn ? bt.isPlaying : false;
+      } else {
+        this.state.trackTitle = 'BT Bağlantı Bekleniyor';
+        this.state.artist = 'Spotify / YouTube Music';
+        this.state.album = 'Bluetooth Audio';
+        this.state.coverArtUrl = null;
+        this.state.currentTime = 0;
+        this.state.duration = 0;
+        this.state.isPlaying = false;
+      }
+    }
+
+    this.notifyListeners();
   }
 
   private loadPersistedNumber(
@@ -232,7 +325,7 @@ class AudioEngine {
     // Lock HTML5 AudioElement volume to 1.0 so MasterGainNode is the single volume stage
     this.audioElement.volume = 1.0;
 
-    // 1. Media Source from HTMLAudioElement
+    // 1. Media Source from primary HTMLAudioElement (ALWAYS CORS-safe)
     try {
       if (!this.mediaSourceNode) {
         this.mediaSourceNode = this.ctx.createMediaElementSource(this.audioElement);
@@ -381,6 +474,35 @@ class AudioEngine {
     this.staticGainNode.gain.linearRampToValueAtTime(targetGain, now + 0.2);
   }
 
+  private destroyHls(): void {
+    if (this.hlsInstance) {
+      try {
+        this.hlsInstance.destroy();
+      } catch {
+        // Safe destroy
+      }
+      this.hlsInstance = null;
+    }
+  }
+
+  private clearRadioConnectTimer(): void {
+    if (this.radioConnectTimer !== null) {
+      window.clearTimeout(this.radioConnectTimer);
+      this.radioConnectTimer = null;
+    }
+  }
+
+  private stopDirectRadio(): void {
+    try {
+      this.directRadioElement.pause();
+      this.directRadioElement.removeAttribute('src');
+      this.directRadioElement.load();
+    } catch {
+      // Safe cleanup
+    }
+    this.lastDirectRadioUrl = null;
+  }
+
   public playDeckRotaryTick(): void {
     this.ensureContextRunning();
     if (!this.ctx) return;
@@ -477,9 +599,16 @@ class AudioEngine {
   public setPower(isOn: boolean): void {
     this.state.isPowerOn = isOn;
     if (!isOn) {
+      this.radioSessionToken++;
+      this.clearRadioConnectTimer();
+      this.destroyHls();
       this.audioElement.pause();
+      this.directRadioElement.pause();
       this.stopProgressTracking();
       this.state.isPlaying = false;
+      if (this.state.source === 'radio') {
+        this.state.radioStatus = 'idle';
+      }
       if (this.ctx && this.staticGainNode) {
         const now = this.ctx.currentTime;
         this.staticGainNode.gain.cancelScheduledValues(now);
@@ -492,16 +621,46 @@ class AudioEngine {
   }
 
   /**
+   * Switches head unit into Bluetooth Audio mode (Spotify / YouTube Music live bridge).
+   */
+  public enterBtMode(): void {
+    if (!this.state.isPowerOn) return;
+
+    // Stop any active HTML audio / radio / HLS cleanly
+    this.radioSessionToken++;
+    this.clearRadioConnectTimer();
+    this.destroyHls();
+    this.audioElement.pause();
+    this.stopDirectRadio();
+    this.stopProgressTracking();
+    this.usingDirectRadio = false;
+
+    this.state.source = 'bt';
+    this.state.radioStatus = 'idle';
+    this.state.radioError = null;
+    this.state.radioUsingFallback = false;
+
+    mediaBridge.refresh();
+    this.applyBtSnapshot(mediaBridge.getState());
+  }
+
+  /**
    * Centralized Radio Station Selection (synchronized across all head units)
    */
   public async selectStation(index: number): Promise<void> {
     if (!this.state.isPowerOn) return;
     if (RADIO_STATIONS.length === 0) return;
 
-    const safeIndex = ((index % RADIO_STATIONS.length) + RADIO_STATIONS.length) % RADIO_STATIONS.length;
+    const safeIndex =
+      ((index % RADIO_STATIONS.length) + RADIO_STATIONS.length) % RADIO_STATIONS.length;
     this.state.currentStationIndex = safeIndex;
     const station = RADIO_STATIONS[safeIndex];
-    await this.playRadioStream(station.streamUrl, station.name, station.frequency);
+    await this.playRadioStream(
+      station.streamUrl,
+      station.name,
+      station.frequency,
+      station.fallbackUrl
+    );
   }
 
   public async nextStation(): Promise<void> {
@@ -515,12 +674,18 @@ class AudioEngine {
   }
 
   /**
-   * Loads and plays a live internet radio stream with CORS-first strategy and seamless fallback.
+   * Loads and plays a live internet radio stream:
+   * 1. Tries primary URL with CORS (routes through Web Audio DSP + real FFT AnalyserNode)
+   * 2. Tries fallback URL with CORS
+   * 3. Tries primary URL on unrouted direct element (never silenced by Web Audio taint)
+   * 4. Tries fallback URL on unrouted direct element
+   * HLS (.m3u8) streams are automatically decoded via hls.js!
    */
   public async playRadioStream(
     streamUrl: string,
     stationName: string,
-    frequency: string
+    frequency: string,
+    fallbackUrl?: string
   ): Promise<void> {
     if (!this.state.isPowerOn) return;
 
@@ -528,20 +693,32 @@ class AudioEngine {
     this.playTuningStaticBurst();
 
     // Sync currentStationIndex if URL matches a known station
-    const matchedIdx = RADIO_STATIONS.findIndex((s) => s.streamUrl === streamUrl);
+    const matchedIdx = RADIO_STATIONS.findIndex(
+      (s) => s.streamUrl === streamUrl || s.fallbackUrl === streamUrl
+    );
     if (matchedIdx !== -1) {
       this.state.currentStationIndex = matchedIdx;
     }
 
-    this.activeRadioUrl = streamUrl;
-    this.currentStreamCorsFailed = false;
-    this.corsRetryInFlight = false;
-
+    const token = ++this.radioSessionToken;
+    this.clearRadioConnectTimer();
+    this.destroyHls();
     this.audioElement.pause();
+    this.stopDirectRadio();
     this.stopProgressTracking();
-    this.audioElement.crossOrigin = 'anonymous';
-    this.audioElement.volume = 1.0;
-    this.audioElement.src = streamUrl;
+
+    // Build ordered failover list
+    const candidates: RadioCandidate[] = [{ url: streamUrl, cors: true, isFallback: false }];
+    if (fallbackUrl && fallbackUrl !== streamUrl) {
+      candidates.push({ url: fallbackUrl, cors: true, isFallback: true });
+    }
+    candidates.push({ url: streamUrl, cors: false, isFallback: false });
+    if (fallbackUrl && fallbackUrl !== streamUrl) {
+      candidates.push({ url: fallbackUrl, cors: false, isFallback: true });
+    }
+
+    this.radioCandidates = candidates;
+    this.radioCandidateIndex = 0;
 
     this.state.source = 'radio';
     this.state.trackTitle = stationName;
@@ -550,42 +727,127 @@ class AudioEngine {
     this.state.coverArtUrl = null;
     this.state.currentTime = 0;
     this.state.duration = 0;
-
-    try {
-      await this.audioElement.play();
-      this.state.isPlaying = true;
-      this.startProgressTracking();
-    } catch (err) {
-      // If CORS blocked playback, retry once without crossOrigin attribute
-      if (!this.currentStreamCorsFailed && this.state.source === 'radio' && this.activeRadioUrl === streamUrl) {
-        await this.retryRadioWithoutCors(streamUrl);
-      } else {
-        console.warn('Radio stream playback interrupted or loading:', err);
-        this.state.isPlaying = false;
-      }
-    }
-
+    this.state.isPlaying = false;
+    this.state.radioStatus = 'connecting';
+    this.state.radioError = null;
+    this.state.radioUsingFallback = false;
     this.notifyListeners();
+
+    await this.attemptRadioCandidate(token);
   }
 
-  private async retryRadioWithoutCors(streamUrl: string): Promise<void> {
-    if (this.corsRetryInFlight || !this.state.isPowerOn) return;
-    this.corsRetryInFlight = true;
-    this.currentStreamCorsFailed = true;
+  private async attemptRadioCandidate(token: number): Promise<void> {
+    if (token !== this.radioSessionToken || !this.state.isPowerOn || this.state.source !== 'radio') {
+      return;
+    }
 
-    try {
-      this.audioElement.pause();
-      this.audioElement.removeAttribute('crossorigin');
-      this.audioElement.volume = 1.0;
-      this.audioElement.src = streamUrl;
-      await this.audioElement.play();
-      this.state.isPlaying = true;
-      this.startProgressTracking();
-    } catch (fallbackErr) {
-      console.warn('Radio stream fallback playback failed:', fallbackErr);
+    const candidate = this.radioCandidates[this.radioCandidateIndex];
+    if (!candidate) {
+      this.clearRadioConnectTimer();
+      this.destroyHls();
+      this.usingDirectRadio = false;
       this.state.isPlaying = false;
-    } finally {
-      this.corsRetryInFlight = false;
+      this.state.radioStatus = 'error';
+      this.state.radioError = 'Yayın Hatası — Bağlantı kurulamadı';
+      this.notifyListeners();
+      return;
+    }
+
+    this.clearRadioConnectTimer();
+    this.destroyHls();
+    this.audioElement.pause();
+    this.stopDirectRadio();
+
+    const isHls = isHlsStreamUrl(candidate.url);
+    this.usingDirectRadio = !candidate.cors;
+    this.state.radioStatus = 'connecting';
+    this.state.radioError = null;
+    this.state.radioUsingFallback = candidate.isFallback;
+    this.notifyListeners();
+
+    // Timeout guard: if stream doesn't start playing within timeout, failover silently
+    this.radioConnectTimer = window.setTimeout(() => {
+      if (
+        token === this.radioSessionToken &&
+        this.state.source === 'radio' &&
+        this.state.radioStatus !== 'live'
+      ) {
+        this.advanceRadioCandidate(token, 'timeout');
+      }
+    }, RADIO_CONNECT_TIMEOUT_MS);
+
+    const targetEl = candidate.cors ? this.audioElement : this.directRadioElement;
+    if (candidate.cors) {
+      targetEl.crossOrigin = 'anonymous';
+      targetEl.volume = 1.0;
+    } else {
+      targetEl.removeAttribute('crossorigin');
+      targetEl.volume = this.state.volume;
+      this.lastDirectRadioUrl = candidate.url;
+    }
+
+    if (isHls && Hls.isSupported()) {
+      const hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        backBufferLength: 30,
+        maxBufferLength: 15,
+        xhrSetup: (xhr) => {
+          xhr.withCredentials = false;
+        },
+      });
+      this.hlsInstance = hls;
+
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (token !== this.radioSessionToken) return;
+        targetEl.play().catch((err) => {
+          if (err?.name === 'AbortError') return;
+          this.advanceRadioCandidate(token, 'hls-play-error');
+        });
+      });
+
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (token !== this.radioSessionToken) return;
+        if (data.fatal) {
+          this.advanceRadioCandidate(token, `hls-${data.type}`);
+        }
+      });
+
+      hls.loadSource(candidate.url);
+      hls.attachMedia(targetEl);
+      return;
+    }
+
+    // Native audio / Icecast / Shoutcast / Safari HLS
+    try {
+      targetEl.src = candidate.url;
+      targetEl.load();
+      await targetEl.play();
+    } catch (err: unknown) {
+      if (token !== this.radioSessionToken) return;
+      const errName = err instanceof Error ? err.name : '';
+      if (errName === 'AbortError') return;
+      this.advanceRadioCandidate(token, errName || 'play-error');
+    }
+  }
+
+  private advanceRadioCandidate(token: number, _reason: string): void {
+    if (token !== this.radioSessionToken || !this.state.isPowerOn || this.state.source !== 'radio') {
+      return;
+    }
+    this.clearRadioConnectTimer();
+    this.radioCandidateIndex += 1;
+    void this.attemptRadioCandidate(token);
+  }
+
+  private markRadioLive(isDirect: boolean): void {
+    this.clearRadioConnectTimer();
+    this.usingDirectRadio = isDirect;
+    if (this.state.source === 'radio') {
+      this.state.isPlaying = true;
+      this.state.radioStatus = 'live';
+      this.state.radioError = null;
+      this.startProgressTracking();
       this.notifyListeners();
     }
   }
@@ -601,9 +863,11 @@ class AudioEngine {
 
     await this.ensureContextRunning();
 
-    this.activeRadioUrl = null;
-    this.currentStreamCorsFailed = false;
-    this.corsRetryInFlight = false;
+    this.radioSessionToken++;
+    this.clearRadioConnectTimer();
+    this.destroyHls();
+    this.stopDirectRadio();
+    this.usingDirectRadio = false;
 
     this.audioElement.pause();
     this.stopProgressTracking();
@@ -612,6 +876,9 @@ class AudioEngine {
     this.audioElement.src = url;
 
     this.state.source = 'local';
+    this.state.radioStatus = 'idle';
+    this.state.radioError = null;
+    this.state.radioUsingFallback = false;
     this.state.trackTitle = metadata.title || 'Unknown Track';
     this.state.artist = metadata.artist || 'Unknown Artist';
     this.state.album = metadata.album || 'Local Media';
@@ -656,21 +923,40 @@ class AudioEngine {
   public async togglePlay(): Promise<void> {
     if (!this.state.isPowerOn) return;
 
+    if (this.state.source === 'bt') {
+      mediaBridge.togglePlay();
+      return;
+    }
+
     await this.ensureContextRunning();
+
+    if (this.state.source === 'radio') {
+      if (this.state.isPlaying || this.state.radioStatus === 'connecting') {
+        this.radioSessionToken++;
+        this.clearRadioConnectTimer();
+        this.audioElement.pause();
+        this.directRadioElement.pause();
+        this.stopProgressTracking();
+        this.state.isPlaying = false;
+        this.state.radioStatus = 'idle';
+        this.notifyListeners();
+      } else {
+        await this.selectStation(this.state.currentStationIndex);
+      }
+      return;
+    }
 
     if (this.state.isPlaying) {
       this.audioElement.pause();
       this.stopProgressTracking();
       this.state.isPlaying = false;
-    } else {
-      if (this.audioElement.src) {
-        try {
-          await this.audioElement.play();
-          this.state.isPlaying = true;
-          this.startProgressTracking();
-        } catch {
-          this.state.isPlaying = false;
-        }
+    } else if (this.audioElement.src) {
+      try {
+        await this.audioElement.play();
+        this.state.isPlaying = true;
+        this.startProgressTracking();
+      } catch {
+        this.state.isPlaying = false;
       }
     }
     this.notifyListeners();
@@ -679,10 +965,17 @@ class AudioEngine {
   public async resumePlayback(): Promise<void> {
     if (!this.state.isPowerOn) return;
 
+    if (this.state.source === 'bt') {
+      const bt = mediaBridge.getState();
+      if (bt.connected && !bt.isPlaying) mediaBridge.togglePlay();
+      return;
+    }
+
     await this.ensureContextRunning();
-    if (this.audioElement.src) {
+    const el = this.usingDirectRadio ? this.directRadioElement : this.audioElement;
+    if (el.src || (this.hlsInstance && this.state.source === 'radio')) {
       try {
-        await this.audioElement.play();
+        await el.play();
         this.state.isPlaying = true;
         this.startProgressTracking();
       } catch (e) {
@@ -699,13 +992,21 @@ class AudioEngine {
   }
 
   public pause(): void {
+    if (this.state.source === 'bt') {
+      if (mediaBridge.getState().isPlaying) mediaBridge.togglePlay();
+      return;
+    }
     this.audioElement.pause();
+    this.directRadioElement.pause();
     this.stopProgressTracking();
     this.state.isPlaying = false;
     this.notifyListeners();
   }
 
   public stopRadioStream(): void {
+    this.radioSessionToken++;
+    this.clearRadioConnectTimer();
+    this.destroyHls();
     try {
       this.audioElement.pause();
       this.stopProgressTracking();
@@ -714,8 +1015,11 @@ class AudioEngine {
     } catch {
       // Audio element clear safe
     }
-    this.activeRadioUrl = null;
+    this.stopDirectRadio();
+    this.usingDirectRadio = false;
     this.state.isPlaying = false;
+    this.state.radioStatus = 'idle';
+    this.state.radioError = null;
     this.notifyListeners();
   }
 
@@ -725,6 +1029,7 @@ class AudioEngine {
 
   public seek(seconds: number): void {
     if (!this.state.isPowerOn) return;
+    if (this.state.source !== 'local') return;
     if (isFinite(seconds)) {
       const targetTime = Math.max(0, Math.min(seconds, this.audioElement.duration || 0));
       this.audioElement.currentTime = targetTime;
@@ -734,17 +1039,20 @@ class AudioEngine {
   }
 
   /**
-   * Sets Volume (0.0 to 1.0) exclusively via MasterGainNode (audioElement.volume locked to 1.0).
+   * Sets Volume (0.0 to 1.0) synced across MasterGainNode and direct fallback radio element.
    */
   public setVolume(vol: number): void {
     const clamped = Math.max(0, Math.min(1, vol));
+    if (clamped > 0) this.lastNonZeroVolume = clamped;
     this.state.volume = clamped;
     this.saveStateToStorage();
 
-    // Ensure HTMLAudioElement stays at 1.0 when routed through Web Audio DSP
+    // Ensure routed HTMLAudioElement stays at 1.0 when routed through Web Audio DSP
     if (this.mediaSourceNode) {
       this.audioElement.volume = 1.0;
     }
+    // Keep unrouted fallback radio element perfectly synced
+    this.directRadioElement.volume = clamped;
 
     if (this.masterGain && this.ctx) {
       try {
@@ -755,6 +1063,15 @@ class AudioEngine {
     }
 
     this.notifyListeners();
+  }
+
+  public toggleMute(): void {
+    if (this.state.volume > 0) {
+      this.lastNonZeroVolume = this.state.volume;
+      this.setVolume(0);
+    } else {
+      this.setVolume(this.lastNonZeroVolume || 0.35);
+    }
   }
 
   public setBalance(pan: number): void {
@@ -843,15 +1160,15 @@ class AudioEngine {
 
   /**
    * Returns normalized frequency bins (0.0 to 1.0) for visualizers.
-   * Uses real FFT AnalyserNode data for local files and CORS-enabled streams;
-   * falls back to procedural simulation ONLY for CORS-restricted radio streams.
+   * Uses real FFT AnalyserNode data for local files and CORS-enabled radio streams;
+   * falls back to procedural simulation ONLY for direct non-CORS radio or external BT Audio.
    */
   public getVisualizerData(binCount = 16): number[] {
     if (!this.state.isPlaying || !this.state.isPowerOn) {
       return new Array(binCount).fill(0);
     }
 
-    if (this.analyserNode && !this.currentStreamCorsFailed) {
+    if (this.analyserNode && !this.usingDirectRadio && this.state.source !== 'bt') {
       const dataArray = new Uint8Array(this.analyserNode.frequencyBinCount);
       this.analyserNode.getByteFrequencyData(dataArray);
 
@@ -879,7 +1196,7 @@ class AudioEngine {
       }
     }
 
-    // Fallback visualizer simulation ONLY when stream is CORS-restricted
+    // Smooth procedural visualizer ONLY when direct non-CORS stream or external BT Audio is active
     const time = Date.now() * 0.006;
     const fallback: number[] = [];
 
@@ -887,9 +1204,9 @@ class AudioEngine {
       const freqFactor = (i + 1) * 0.7;
       const wave1 = Math.sin(time * 1.4 + freqFactor) * 0.35 + 0.35;
       const wave2 = Math.cos(time * 2.1 + i * 0.5) * 0.25 + 0.25;
-      const noise = Math.random() * 0.15;
-      const bassWeight = i < 4 ? 0.3 : i < 8 ? 0.15 : 0;
-      const val = Math.max(0.1, Math.min(1.0, wave1 + wave2 + noise + bassWeight));
+      const noise = Math.random() * 0.14;
+      const bassWeight = i < 4 ? 0.28 : i < 8 ? 0.14 : 0;
+      const val = Math.max(0.08, Math.min(1.0, wave1 + wave2 + noise + bassWeight));
       fallback.push(val);
     }
 
@@ -898,6 +1215,10 @@ class AudioEngine {
 
   public getState(): AudioEngineState {
     return { ...this.state };
+  }
+
+  public getDirectRadioUrl(): string | null {
+    return this.lastDirectRadioUrl;
   }
 
   public subscribe(callback: (state: AudioEngineState) => void): () => void {
@@ -922,9 +1243,27 @@ class AudioEngine {
 
   private setupAudioElementEvents(): void {
     this.audioElement.addEventListener('timeupdate', () => {
+      if (this.state.source !== 'local') return;
       this.state.currentTime = this.audioElement.currentTime;
       this.state.duration = isNaN(this.audioElement.duration) ? 0 : this.audioElement.duration;
       this.notifyListeners();
+    });
+
+    this.audioElement.addEventListener('waiting', () => {
+      if (this.state.source === 'radio' && !this.usingDirectRadio && this.state.isPowerOn) {
+        this.state.radioStatus = 'connecting';
+        this.notifyListeners();
+      }
+    });
+
+    this.audioElement.addEventListener('playing', () => {
+      if (this.state.source === 'radio' && !this.usingDirectRadio) {
+        this.markRadioLive(false);
+      } else if (this.state.source === 'local') {
+        this.state.isPlaying = true;
+        this.startProgressTracking();
+        this.notifyListeners();
+      }
     });
 
     this.audioElement.addEventListener('pause', () => {
@@ -933,34 +1272,48 @@ class AudioEngine {
 
     this.audioElement.addEventListener('ended', () => {
       this.stopProgressTracking();
-      this.state.isPlaying = false;
-      this.notifyListeners();
-      this.onEndedCallbacks.forEach((cb) => {
-        try {
-          cb();
-        } catch (e) {
-          console.error('Error in onEnded callback:', e);
-        }
-      });
+      if (this.state.source === 'local') {
+        this.state.isPlaying = false;
+        this.notifyListeners();
+        this.onEndedCallbacks.forEach((cb) => {
+          try {
+            cb();
+          } catch (e) {
+            console.error('Error in onEnded callback:', e);
+          }
+        });
+      }
     });
 
-    this.audioElement.addEventListener('error', (e) => {
-      // If a live radio stream fails with crossOrigin="anonymous", seamlessly retry without CORS
-      if (
-        this.state.source === 'radio' &&
-        this.activeRadioUrl &&
-        !this.currentStreamCorsFailed &&
-        !this.corsRetryInFlight &&
-        this.audioElement.hasAttribute('crossorigin')
-      ) {
-        void this.retryRadioWithoutCors(this.activeRadioUrl);
+    this.audioElement.addEventListener('error', () => {
+      if (this.state.source === 'radio' && !this.usingDirectRadio) {
+        this.advanceRadioCandidate(this.radioSessionToken, 'audio-error');
         return;
       }
-
-      console.warn('Audio element error:', e);
       this.stopProgressTracking();
       this.state.isPlaying = false;
       this.notifyListeners();
+    });
+  }
+
+  private setupDirectRadioEvents(): void {
+    this.directRadioElement.addEventListener('waiting', () => {
+      if (this.state.source === 'radio' && this.usingDirectRadio && this.state.isPowerOn) {
+        this.state.radioStatus = 'connecting';
+        this.notifyListeners();
+      }
+    });
+
+    this.directRadioElement.addEventListener('playing', () => {
+      if (this.state.source === 'radio' && this.usingDirectRadio) {
+        this.markRadioLive(true);
+      }
+    });
+
+    this.directRadioElement.addEventListener('error', () => {
+      if (this.state.source === 'radio' && this.usingDirectRadio) {
+        this.advanceRadioCandidate(this.radioSessionToken, 'direct-audio-error');
+      }
     });
   }
 
@@ -968,6 +1321,10 @@ class AudioEngine {
     this.stopProgressTracking();
 
     const update = () => {
+      if (this.state.source !== 'local') {
+        this.stopProgressTracking();
+        return;
+      }
       if (this.audioElement.paused || !this.state.isPlaying) {
         this.stopProgressTracking();
         return;

@@ -15,6 +15,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { audioEngine, AudioEngineState } from '../audio/audioEngine';
+import { mediaBridge } from '../audio/mediaBridge';
 import { RADIO_STATIONS } from '../data/constants';
 import { MarqueeText } from './MarqueeText';
 
@@ -80,7 +81,9 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
   const handleNext = () => {
     if (!isPowerOn) return;
     setRightKnobAngle((a) => a + 24);
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.next();
+    } else if (audioState.source === 'local') {
       if (onNextTrack) onNextTrack();
     } else {
       audioEngine.nextStation();
@@ -90,7 +93,9 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
   const handlePrev = () => {
     if (!isPowerOn) return;
     setRightKnobAngle((a) => a - 24);
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.prev();
+    } else if (audioState.source === 'local') {
       if (onPrevTrack) onPrevTrack();
     } else {
       audioEngine.prevStation();
@@ -192,8 +197,9 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
 
   const handleBandOrSource = () => {
     if (!isPowerOn) return;
+    audioEngine.playDeckRotaryTick();
     if (audioState.source === 'radio') {
-      audioEngine.nextStation();
+      audioEngine.enterBtMode();
     } else {
       audioEngine.selectStation(selectedStationIndex);
     }
@@ -397,6 +403,8 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
                         ? isFlacTrack
                           ? 'FLAC'
                           : 'CD'
+                        : audioState.source === 'bt'
+                        ? 'BT AUDIO'
                         : audioState.source === 'radio'
                         ? 'FM1'
                         : 'OFF'}
@@ -404,8 +412,20 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
                     <span className="opacity-95 text-[9.5px]">
                       {audioState.source === 'local'
                         ? `${isFlacTrack ? '24BIT' : 'MP3'} FLD01 TRK01`
+                        : audioState.source === 'bt'
+                        ? audioState.btConnected
+                          ? mediaBridge.getProviderLabel(audioState.btProvider, audioState.btAppName)
+                          : 'NO DEVICE'
                         : audioState.source === 'radio'
-                        ? `STEREO  ${currentStation?.frequency} MHz`
+                        ? `STEREO  ${currentStation?.frequency} MHz${
+                            audioState.radioStatus === 'connecting'
+                              ? ' • WAIT'
+                              : audioState.radioStatus === 'live'
+                              ? ' • LIVE'
+                              : audioState.radioStatus === 'error'
+                              ? ' • ERR'
+                              : ''
+                          }`
                         : 'STANDBY'}
                     </span>
                   </div>
@@ -422,7 +442,7 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
                         {clockStr}
                       </div>
                       <div className="text-[9.5px] font-mono text-zinc-300 mt-1 truncate max-w-[210px]">
-                        {audioState.source === 'local'
+                        {audioState.source === 'local' || audioState.source === 'bt'
                           ? audioState.trackTitle
                           : audioState.source === 'radio'
                           ? `${currentStation?.name} • RDS`
@@ -458,6 +478,37 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
                             </span>
                             <span className="text-[15px] font-bold tracking-[0.08em] text-white shrink-0">
                               P0{selectedStationIndex + 1}
+                            </span>
+                          </div>
+                        </>
+                      ) : audioState.source === 'bt' ? (
+                        <>
+                          <div className="flex items-center gap-1.5 text-[16px] font-mono font-black text-white tracking-[0.04em] leading-none drop-shadow-[0_0_7px_rgba(255,255,255,0.65)]">
+                            <span className="text-[13px] shrink-0">♫</span>
+                            <div className="min-w-0 flex-1">
+                              <MarqueeText
+                                text={
+                                  audioState.btConnected
+                                    ? audioState.trackTitle || 'BT STREAM'
+                                    : 'CONNECT SPOTIFY / YT'
+                                }
+                              />
+                            </div>
+                          </div>
+                          <div className="text-[10px] font-mono text-white/85 mt-1.5 flex items-baseline justify-between gap-2">
+                            <span className="truncate max-w-[140px]">
+                              {audioState.btConnected
+                                ? audioState.artist ||
+                                  mediaBridge.getProviderLabel(
+                                    audioState.btProvider,
+                                    audioState.btAppName
+                                  )
+                                : 'BT READY'}
+                            </span>
+                            <span className="text-[14px] font-bold tracking-[0.08em] text-white shrink-0">
+                              {audioState.btConnected
+                                ? formatPioneerTime(audioState.currentTime)
+                                : 'BT'}
                             </span>
                           </div>
                         </>
@@ -643,7 +694,7 @@ export const PioneerUnit: React.FC<PioneerUnitProps> = ({
                 backgroundImage:
                   'linear-gradient(180deg, #b8bec8 0%, #d9dde4 55%, #aeb4be 100%)',
               }}
-              title="Radyo Bandı / İstasyon (ESC/BAND)"
+              title="Kaynak / Radyo Bandı (ESC/BAND: FM / BT AUDIO)"
             >
               ESC
               <br />

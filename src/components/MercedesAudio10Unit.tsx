@@ -13,6 +13,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { VolumeX } from 'lucide-react';
 import { audioEngine, AudioEngineState } from '../audio/audioEngine';
+import { mediaBridge } from '../audio/mediaBridge';
 import { RADIO_STATIONS } from '../data/constants';
 import { MarqueeText } from './MarqueeText';
 
@@ -60,7 +61,9 @@ export const MercedesAudio10Unit: React.FC<MercedesAudio10UnitProps> = ({
   const handleNext = () => {
     if (!isPowerOn) return;
     setRightKnobAngle((a) => a + 28);
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.next();
+    } else if (audioState.source === 'local') {
       if (onNextTrack) onNextTrack();
     } else {
       audioEngine.nextStation();
@@ -70,7 +73,9 @@ export const MercedesAudio10Unit: React.FC<MercedesAudio10UnitProps> = ({
   const handlePrev = () => {
     if (!isPowerOn) return;
     setRightKnobAngle((a) => a - 28);
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.prev();
+    } else if (audioState.source === 'local') {
       if (onPrevTrack) onPrevTrack();
     } else {
       audioEngine.prevStation();
@@ -460,6 +465,8 @@ export const MercedesAudio10Unit: React.FC<MercedesAudio10UnitProps> = ({
                   ? isFlacTrack
                     ? 'FLAC'
                     : 'CD'
+                  : audioState.source === 'bt'
+                  ? 'BT'
                   : activeBand}
               </span>
 
@@ -468,7 +475,19 @@ export const MercedesAudio10Unit: React.FC<MercedesAudio10UnitProps> = ({
                   <span className="px-1 bg-[#160c00] text-[#FFB000]">MUTE</span>
                 ) : (
                   <>
-                    <span>{audioState.isPlaying ? 'ST' : 'PAU'}</span>
+                    <span>
+                      {audioState.source === 'radio'
+                        ? audioState.radioStatus === 'connecting'
+                          ? 'WAIT'
+                          : audioState.radioStatus === 'error'
+                          ? 'ERR'
+                          : audioState.isPlaying
+                          ? 'LIVE'
+                          : 'ST'
+                        : audioState.isPlaying
+                        ? 'ST'
+                        : 'PAU'}
+                    </span>
                     <span className="opacity-75">V{Math.round(audioState.volume * 32)}</span>
                   </>
                 )}
@@ -490,6 +509,21 @@ export const MercedesAudio10Unit: React.FC<MercedesAudio10UnitProps> = ({
                   <MarqueeText
                     text={rdsEnabled ? currentStation?.name || 'WDR 5' : displayFreq}
                   />
+                </div>
+              ) : audioState.source === 'bt' ? (
+                <div className="w-full flex items-baseline justify-between gap-1.5">
+                  <div className="flex-1 text-[17px] font-black tracking-[0.06em] uppercase min-w-0">
+                    <MarqueeText
+                      text={
+                        audioState.btConnected
+                          ? `${audioState.trackTitle || 'BT STREAM'} - ${audioState.artist || ''}`
+                          : 'BT SPOTIFY / YT'
+                      }
+                    />
+                  </div>
+                  <span className="text-[11px] font-black shrink-0">
+                    {audioState.btConnected ? formatTime(audioState.currentTime) : 'AUX'}
+                  </span>
                 </div>
               ) : audioState.source === 'local' ? (
                 <div className="w-full flex items-baseline justify-between gap-1.5">
@@ -690,18 +724,22 @@ export const MercedesAudio10Unit: React.FC<MercedesAudio10UnitProps> = ({
         ↩
       </button>
 
-      {/* Middle-Left: CD */}
+      {/* Middle-Left: CD / BT AUDIO */}
       <button
         onClick={() => {
           if (!isPowerOn) return;
           audioEngine.playDeckRotaryTick();
-          onOpenLoader();
+          if (audioState.source === 'bt') {
+            audioEngine.selectStation(selectedStationIndex);
+          } else {
+            audioEngine.enterBtMode();
+          }
         }}
         className={`absolute z-10 flex items-center justify-center text-[11.5px] font-sans font-bold tracking-wider cursor-pointer active:scale-95 transition-transform ${amberKeyText(
-          audioState.source === 'local'
+          audioState.source === 'local' || audioState.source === 'bt'
         )}`}
         style={{ left: '74.2%', top: '42%', width: '5.8%', height: '20%' }}
-        title="CD / FLAC Medya (CD)"
+        title="BT AUDIO (Spotify / YouTube Music) / Radyo Geçişi"
       >
         CD
       </button>

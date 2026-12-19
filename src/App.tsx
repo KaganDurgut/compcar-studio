@@ -13,7 +13,8 @@ import { EqualizerModal } from './components/EqualizerModal';
 import { UsbFileLoader } from './components/UsbFileLoader';
 import AboutModal from './components/AboutModal';
 import { DeckSelectorModal } from './components/DeckSelectorModal';
-import { audioEngine, AudioEngineState } from './audio/audioEngine';
+import { audioEngine, AudioEngineState, PlaybackSource } from './audio/audioEngine';
+import { mediaBridge } from './audio/mediaBridge';
 import { RADIO_STATIONS } from './data/constants';
 import { RadioTower, CheckCircle2, X } from 'lucide-react';
 
@@ -57,7 +58,7 @@ export default function App() {
   isModalOpenRef.current = isEqOpen || isLoaderOpen || isAboutOpen || isGalleryOpen;
 
   const wasPlayingRef = useRef<boolean>(false);
-  const savedSourceRef = useRef<'radio' | 'local' | 'standby'>('standby');
+  const savedSourceRef = useRef<PlaybackSource>('standby');
   const savedStationIndexRef = useRef<number>(0);
 
   useEffect(() => {
@@ -97,6 +98,8 @@ export default function App() {
       if (wasPlayingRef.current) {
         if (savedSourceRef.current === 'radio') {
           audioEngine.selectStation(savedStationIndexRef.current);
+        } else if (savedSourceRef.current === 'bt') {
+          audioEngine.enterBtMode();
         } else if (savedSourceRef.current === 'local') {
           const list = playlistRef.current;
           if (list.length > 0) {
@@ -148,7 +151,9 @@ export default function App() {
 
     const currentAudio = audioEngine.getState();
 
-    if (currentAudio.source === 'local') {
+    if (currentAudio.source === 'bt') {
+      mediaBridge.next();
+    } else if (currentAudio.source === 'local') {
       const list = playlistRef.current;
       if (list.length > 0) {
         const nextIdx = (currentTrackIndexRef.current + 1) % list.length;
@@ -165,7 +170,9 @@ export default function App() {
 
     const currentAudio = audioEngine.getState();
 
-    if (currentAudio.source === 'local') {
+    if (currentAudio.source === 'bt') {
+      mediaBridge.prev();
+    } else if (currentAudio.source === 'local') {
       const list = playlistRef.current;
       if (list.length > 0) {
         const prevIdx = (currentTrackIndexRef.current - 1 + list.length) % list.length;
@@ -269,10 +276,12 @@ export default function App() {
       if (e.code === 'KeyS') {
         e.preventDefault();
         if (currentAudio.source === 'radio') {
+          audioEngine.enterBtMode();
+        } else if (currentAudio.source === 'bt') {
           if (playlistRef.current.length > 0) {
             playTrackAtIndex(currentTrackIndexRef.current, true);
           } else {
-            setIsLoaderOpen(true);
+            audioEngine.selectStation(currentAudio.currentStationIndex);
           }
         } else {
           audioEngine.selectStation(currentAudio.currentStationIndex);

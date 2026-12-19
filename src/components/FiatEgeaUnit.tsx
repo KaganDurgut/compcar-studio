@@ -26,8 +26,10 @@ import {
   FolderOpen,
   Bluetooth,
   Clock,
+  ExternalLink,
 } from 'lucide-react';
 import { audioEngine, AudioEngineState } from '../audio/audioEngine';
+import { mediaBridge } from '../audio/mediaBridge';
 import { RADIO_STATIONS } from '../data/constants';
 import { MarqueeText } from './MarqueeText';
 
@@ -111,7 +113,9 @@ export const FiatEgeaUnit: React.FC<FiatEgeaUnitProps> = ({
   const handleNext = () => {
     if (!isPowerOn) return;
     setRightKnobAngle((a) => a + 24);
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.next();
+    } else if (audioState.source === 'local') {
       if (onNextTrack) onNextTrack();
     } else {
       audioEngine.nextStation();
@@ -122,7 +126,9 @@ export const FiatEgeaUnit: React.FC<FiatEgeaUnitProps> = ({
   const handlePrev = () => {
     if (!isPowerOn) return;
     setRightKnobAngle((a) => a - 24);
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.prev();
+    } else if (audioState.source === 'local') {
       if (onPrevTrack) onPrevTrack();
     } else {
       audioEngine.prevStation();
@@ -221,15 +227,23 @@ export const FiatEgeaUnit: React.FC<FiatEgeaUnitProps> = ({
 
   const topSourceBadge =
     activeScreen === 'RADIO'
-      ? 'FM'
+      ? audioState.radioStatus === 'live'
+        ? 'FM LIVE'
+        : audioState.radioStatus === 'connecting'
+        ? 'FM ...'
+        : audioState.radioStatus === 'error'
+        ? 'FM ERR'
+        : 'FM'
       : activeScreen === 'MEDIA'
-      ? audioState.source === 'local'
+      ? audioState.source === 'bt'
+        ? 'BT AUDIO'
+        : audioState.source === 'local'
         ? isFlacTrack
           ? 'FLAC'
           : 'USB'
         : 'AUX'
       : activeScreen === 'PHONE'
-      ? 'AUX'
+      ? 'BT AUDIO'
       : activeScreen === 'INFO'
       ? 'INFO'
       : 'MENU';
@@ -425,9 +439,12 @@ export const FiatEgeaUnit: React.FC<FiatEgeaUnitProps> = ({
         </button>
 
         <button
-          onClick={() => navigateScreen('PHONE')}
+          onClick={() => {
+            navigateScreen('PHONE');
+            if (isPowerOn) audioEngine.enterBtMode();
+          }}
           className={`${leftButtonClass(activeScreen === 'PHONE' && !isScreenOff)} rounded-bl-[14px] rounded-br-[6px]`}
-          title="Uconnect Bluetooth Telefon"
+          title="Uconnect Bluetooth Audio (Spotify / YouTube Music)"
         >
           PHONE
         </button>
@@ -607,14 +624,26 @@ export const FiatEgeaUnit: React.FC<FiatEgeaUnitProps> = ({
                 )}
 
                 {activeScreen === 'MEDIA' && (
-                  audioState.source === 'local' ? (
+                  audioState.source === 'local' || audioState.source === 'bt' ? (
                     <div className="w-full text-center flex flex-col items-center">
                       <div className="text-[18px] font-bold text-white leading-tight w-full max-w-[330px]">
-                        <MarqueeText text={audioState.trackTitle || 'Yerel Parça'} />
+                        <MarqueeText
+                          text={
+                            audioState.trackTitle ||
+                            (audioState.source === 'bt' ? 'BT Audio Bekleniyor' : 'Yerel Parça')
+                          }
+                        />
                       </div>
                       <div className="text-[11px] text-[#f7e9f2]/90 w-full max-w-[325px] mt-0.5">
                         <MarqueeText
-                          text={`${audioState.artist || 'Sanatçı'} • ${audioState.album || 'USB'}`}
+                          text={
+                            audioState.source === 'bt'
+                              ? `${audioState.artist || 'Spotify / YT Music'} • ${mediaBridge.getProviderLabel(
+                                  audioState.btProvider,
+                                  audioState.btAppName
+                                )}`
+                              : `${audioState.artist || 'Sanatçı'} • ${audioState.album || 'USB'}`
+                          }
                         />
                       </div>
                       <div className="text-[10px] font-mono text-[#f7f2f6]/85 mt-0.5 flex items-center gap-2">
@@ -643,17 +672,53 @@ export const FiatEgeaUnit: React.FC<FiatEgeaUnitProps> = ({
                 )}
 
                 {activeScreen === 'PHONE' && (
-                  <div className="w-full text-center flex flex-col items-center justify-center">
-                    <div className="text-[21px] font-bold tracking-tight text-white leading-tight drop-shadow-[0_0_6px_rgba(255,255,255,0.28)]">
-                      {phoneTab === 'CONTACTS'
-                        ? 'Bluetooth Audio'
-                        : phoneTab === 'CALLS'
-                        ? 'Son Aramalar'
-                        : 'Tuş Takımı'}
-                    </div>
-                    <div className="text-[10px] font-mono text-[#f7f2f6]/80 mt-0.5">
-                      Uconnect BT Hands-Free
-                    </div>
+                  <div className="w-full text-center flex flex-col items-center justify-center px-1">
+                    {audioState.btConnected ? (
+                      <>
+                        <div className="text-[9.5px] font-mono uppercase tracking-wider text-[#f7e9f2]/90">
+                          {mediaBridge.getProviderLabel(
+                            audioState.btProvider,
+                            audioState.btAppName
+                          )}{' '}
+                          &bull; {audioState.isPlaying ? 'OYNATILIYOR' : 'DURAKLATILDI'}
+                        </div>
+                        <div className="text-[18px] font-bold tracking-tight text-white leading-tight w-full max-w-[330px] drop-shadow-[0_0_6px_rgba(255,255,255,0.28)] mt-0.5">
+                          <MarqueeText text={audioState.trackTitle || 'BT Audio'} />
+                        </div>
+                        <div className="text-[10.5px] text-[#f7e9f2]/90 w-full max-w-[325px] mt-0.5">
+                          <MarqueeText text={audioState.artist || 'Streaming'} />
+                        </div>
+                        <div className="text-[9.5px] font-mono text-[#f7f2f6]/80 mt-0.5">
+                          {formatTime(audioState.currentTime)} / {formatTime(audioState.duration)}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="text-[15px] font-bold tracking-tight text-white leading-tight">
+                          {phoneTab === 'CALLS'
+                            ? 'Son Aramalar'
+                            : phoneTab === 'KEYPAD'
+                            ? 'Tuş Takımı'
+                            : 'Spotify / YT Music açık değil'}
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-2">
+                          <button
+                            onClick={() => void mediaBridge.openProvider('spotify')}
+                            className="px-2 py-0.5 border border-[#f7f2f6]/85 bg-black/20 hover:bg-white/15 text-[9.5px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <ExternalLink className="w-2.5 h-2.5" />
+                            <span>Spotify</span>
+                          </button>
+                          <button
+                            onClick={() => void mediaBridge.openProvider('ytmusic')}
+                            className="px-2 py-0.5 border border-[#f7f2f6]/85 bg-black/20 hover:bg-white/15 text-[9.5px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <ExternalLink className="w-2.5 h-2.5" />
+                            <span>YT Music</span>
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
 

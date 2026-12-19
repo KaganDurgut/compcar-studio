@@ -14,6 +14,7 @@
 import React, { useState, useEffect } from 'react';
 import { FolderOpen, Power, VolumeX, Volume2 } from 'lucide-react';
 import { audioEngine, AudioEngineState } from '../audio/audioEngine';
+import { mediaBridge } from '../audio/mediaBridge';
 import { RADIO_STATIONS } from '../data/constants';
 import { MarqueeText } from './MarqueeText';
 
@@ -61,7 +62,9 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
   const handleNext = () => {
     if (!isPowerOn) return;
     setRightKnobAngle((a) => a + 24);
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.next();
+    } else if (audioState.source === 'local') {
       if (onNextTrack) onNextTrack();
     } else {
       audioEngine.nextStation();
@@ -72,7 +75,9 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
   const handlePrev = () => {
     if (!isPowerOn) return;
     setRightKnobAngle((a) => a - 24);
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.prev();
+    } else if (audioState.source === 'local') {
       if (onPrevTrack) onPrevTrack();
     } else {
       audioEngine.prevStation();
@@ -498,10 +503,22 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
                   {activeTab === 'MENU'
                     ? 'SETUP'
                     : activeTab === 'MEDIA'
-                    ? isFlacTrack
+                    ? audioState.source === 'bt'
+                      ? 'BT AUDIO'
+                      : isFlacTrack
                       ? 'FLAC / USB'
                       : 'CD / USB'
-                    : `${activeBand}1`}
+                    : `${activeBand}1${
+                        audioState.source === 'radio'
+                          ? audioState.radioStatus === 'live'
+                            ? ' • CANLI'
+                            : audioState.radioStatus === 'connecting'
+                            ? ' • ...'
+                            : audioState.radioStatus === 'error'
+                            ? ' • ERR'
+                            : ''
+                          : ''
+                      }`}
                 </span>
 
                 <div className="w-24 flex items-center justify-end gap-2 text-[10px]">
@@ -536,6 +553,38 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
                       </div>
                       <div className="text-[9.5px] font-mono tracking-wider opacity-80 mt-[2px]">
                         {displayFreq} &bull; {currentStation?.rdsText || 'RDS'}
+                      </div>
+                    </div>
+                  ) : activeTab === 'MEDIA' && audioState.source === 'bt' ? (
+                    <div className="w-full flex flex-col items-center">
+                      <div className="text-[19px] font-mono font-bold tracking-[0.04em] leading-none w-full max-w-[460px]">
+                        <MarqueeText
+                          text={
+                            audioState.btConnected
+                              ? audioState.trackTitle || 'BT STREAM'
+                              : 'SPOTIFY / YT MUSIC BEKLENIYOR'
+                          }
+                        />
+                      </div>
+                      <div className="text-[10px] font-mono opacity-85 mt-[2px] flex items-center gap-2 max-w-[460px] truncate">
+                        <span>
+                          {audioState.btConnected
+                            ? audioState.artist ||
+                              mediaBridge.getProviderLabel(
+                                audioState.btProvider,
+                                audioState.btAppName
+                              )
+                            : 'MEDIA TUSUYLA GECIS'}
+                        </span>
+                        {audioState.btConnected && (
+                          <>
+                            <span>&bull;</span>
+                            <span>
+                              {formatTime(audioState.currentTime)} /{' '}
+                              {formatTime(audioState.duration)}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                   ) : activeTab === 'MEDIA' && audioState.source === 'local' ? (
@@ -682,10 +731,17 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
               active: activeTab === 'MEDIA',
               onClick: () => {
                 if (!isPowerOn) return;
-                setActiveTab('MEDIA');
                 audioEngine.playDeckRotaryTick();
+                if (activeTab === 'MEDIA' && audioState.source !== 'bt') {
+                  audioEngine.enterBtMode();
+                } else {
+                  setActiveTab('MEDIA');
+                  if (audioState.source !== 'local') {
+                    audioEngine.enterBtMode();
+                  }
+                }
               },
-              title: 'CD / USB / FLAC Medya',
+              title: 'CD / USB / FLAC & BT AUDIO (Spotify / YT Music)',
             },
             {
               key: 'TP',

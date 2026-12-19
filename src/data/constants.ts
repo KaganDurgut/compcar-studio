@@ -11,6 +11,7 @@ export interface RadioStation {
   frequency: string; // e.g., "100.0 FM"
   genre: string;
   streamUrl: string;
+  fallbackUrl?: string;
   rdsText: string;
   city: string;
   logoText: string;
@@ -59,14 +60,15 @@ export const PIONEER_EQ_PRESETS: Record<string, EqPreset> = {
   },
 };
 
-// Turkish & International Verified High-Reliability Live Radio Streams
+// Turkish Verified High-Reliability HTTPS Live Radio Streams (with automatic fallback)
 export const RADIO_STATIONS: RadioStation[] = [
   {
     id: 'power_fm',
     name: 'POWER FM',
     frequency: '100.0',
     genre: 'Yabancı Pop / Hit',
-    streamUrl: 'https://listen.powerapp.com.tr/powerfm/mpeg/icecast.audio',
+    streamUrl: 'https://live.powerapp.com.tr/powerfmadver/mpeg/icecast.audio',
+    fallbackUrl: 'https://live.powerapp.com.tr/powerfmadver/abr/powerfmadver/128/playlist.m3u8',
     rdsText: 'POWER FM 100.0 - EN COK CALAN HIT MUZIK',
     city: 'ISTANBUL',
     logoText: 'POWER',
@@ -76,7 +78,8 @@ export const RADIO_STATIONS: RadioStation[] = [
     name: 'KRAL FM',
     frequency: '92.0',
     genre: 'Arabesk & Fantezi',
-    streamUrl: 'https://listen.radyoland.com/listen/kralfm/icecast.audio',
+    streamUrl: 'https://ssldyg.radyotvonline.com/smil/smil:kralfm.smil/playlist.m3u8',
+    fallbackUrl: 'https://dygedge2.radyotvonline.net/kralfm/playlist.m3u8',
     rdsText: 'KRAL FM - ILAC GIBI GELEN RADYO',
     city: 'ISTANBUL',
     logoText: 'KRAL',
@@ -86,7 +89,8 @@ export const RADIO_STATIONS: RadioStation[] = [
     name: 'METRO FM',
     frequency: '97.2',
     genre: 'International Hits / Dance',
-    streamUrl: 'https://listen.powerapp.com.tr/metrofm/mpeg/icecast.audio',
+    streamUrl: 'https://playerservices.streamtheworld.com/api/livestream-redirect/METRO_FM.mp3',
+    fallbackUrl: 'https://playerservices.streamtheworld.com/api/livestream-redirect/METRO_FM128AAC.aac',
     rdsText: 'METRO FM 97.2 - MUSIC OF THE CITY',
     city: 'ISTANBUL',
     logoText: 'METRO',
@@ -96,7 +100,8 @@ export const RADIO_STATIONS: RadioStation[] = [
     name: 'VIRGIN RADIO',
     frequency: '101.4',
     genre: 'Contemporary Pop / Hip-Hop',
-    streamUrl: 'https://listen.powerapp.com.tr/virginradioturkiye/mpeg/icecast.audio',
+    streamUrl: 'https://playerservices.streamtheworld.com/api/livestream-redirect/VIRGIN_RADIO.mp3',
+    fallbackUrl: 'https://playerservices.streamtheworld.com/api/livestream-redirect/VIRGIN_RADIO128AAC.aac',
     rdsText: 'VIRGIN RADIO TURKIYE - BEST VIBES',
     city: 'ISTANBUL',
     logoText: 'VIRGIN',
@@ -106,7 +111,8 @@ export const RADIO_STATIONS: RadioStation[] = [
     name: 'JOY TURK',
     frequency: '89.0',
     genre: 'Turkce Slow / Akustik',
-    streamUrl: 'https://listen.powerapp.com.tr/joyturk/mpeg/icecast.audio',
+    streamUrl: 'https://playerservices.streamtheworld.com/api/livestream-redirect/JOY_TURK.mp3',
+    fallbackUrl: 'https://playerservices.streamtheworld.com/api/livestream-redirect/JOY_TURK_SC',
     rdsText: 'JOY TURK - ASK VE DUYGU DOLU SARKILAR',
     city: 'ISTANBUL',
     logoText: 'JOY',
@@ -116,7 +122,8 @@ export const RADIO_STATIONS: RadioStation[] = [
     name: 'RADYO FENOMEN',
     frequency: '100.4',
     genre: 'EDM / Dance Club Hits',
-    streamUrl: 'https://listen.powerapp.com.tr/fenomen/mpeg/icecast.audio',
+    streamUrl: 'https://live.radyofenomen.com/fenomen/128/icecast.audio',
+    fallbackUrl: 'https://live.radyofenomen.com/fenomen/256/icecast.audio',
     rdsText: 'RADYO FENOMEN - MAXIMUM HIT MUSIC',
     city: 'ISTANBUL',
     logoText: 'FENOMEN',
@@ -126,7 +133,8 @@ export const RADIO_STATIONS: RadioStation[] = [
     name: 'TRT RADYO 3',
     frequency: '88.2',
     genre: 'Klasik & Caz',
-    streamUrl: 'https://radyotvonline.com/listen/trtradyo3',
+    streamUrl: 'https://radio-trtradyo3.live.trt.com.tr/master.m3u8',
+    fallbackUrl: 'https://rd-trtradyo3.medya.trt.com.tr/master_128.m3u8',
     rdsText: 'TRT RADYO 3 - KLASIK VE CAZ MUZIK KULTURU',
     city: 'ANKARA',
     logoText: 'TRT 3',
@@ -136,7 +144,8 @@ export const RADIO_STATIONS: RadioStation[] = [
     name: 'SUPER FM',
     frequency: '90.8',
     genre: 'Turkce Pop',
-    streamUrl: 'https://listen.powerapp.com.tr/superfm/mpeg/icecast.audio',
+    streamUrl: 'https://playerservices.streamtheworld.com/api/livestream-redirect/SUPER_FM.mp3',
+    fallbackUrl: 'https://playerservices.streamtheworld.com/api/livestream-redirect/SUPER_FM128AAC.aac',
     rdsText: 'SUPER FM 90.8 - EN IYI TURKCE HITLER',
     city: 'ISTANBUL',
     logoText: 'SUPER',

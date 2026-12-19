@@ -12,6 +12,7 @@
 import React, { useState, useEffect } from 'react';
 import { Power, Music } from 'lucide-react';
 import { audioEngine, AudioEngineState } from '../audio/audioEngine';
+import { mediaBridge } from '../audio/mediaBridge';
 import { RADIO_STATIONS } from '../data/constants';
 import { MarqueeText } from './MarqueeText';
 
@@ -37,6 +38,7 @@ export const Clio3Unit: React.FC<Clio3UnitProps> = ({
 
   const selectedStationIndex = audioState.currentStationIndex;
   const isLocalLoaded = audioState.source === 'local';
+  const isBtActive = audioState.source === 'bt';
 
   useEffect(() => {
     const unsub = audioEngine.subscribe((s) => setAudioState(s));
@@ -57,7 +59,9 @@ export const Clio3Unit: React.FC<Clio3UnitProps> = ({
 
   const handleNext = () => {
     if (!isPowerOn) return;
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.next();
+    } else if (audioState.source === 'local') {
       if (onNextTrack) onNextTrack();
     } else {
       audioEngine.nextStation();
@@ -66,7 +70,9 @@ export const Clio3Unit: React.FC<Clio3UnitProps> = ({
 
   const handlePrev = () => {
     if (!isPowerOn) return;
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.prev();
+    } else if (audioState.source === 'local') {
       if (onPrevTrack) onPrevTrack();
     } else {
       audioEngine.prevStation();
@@ -77,7 +83,9 @@ export const Clio3Unit: React.FC<Clio3UnitProps> = ({
     if (!isPowerOn) return;
     audioEngine.playDeckRotaryTick();
     if (audioState.source === 'radio') {
-      onOpenLoader();
+      audioEngine.enterBtMode();
+    } else if (audioState.source === 'bt') {
+      audioEngine.selectStation(selectedStationIndex);
     } else {
       audioEngine.selectStation(selectedStationIndex);
     }
@@ -166,7 +174,41 @@ export const Clio3Unit: React.FC<Clio3UnitProps> = ({
                     />
                   </div>
                   <div className="text-[11px] font-mono font-bold text-[#ff944d] tracking-wider mt-1">
-                    <MarqueeText text={currentStation?.rdsText || 'RENAULT RDS AF'} />
+                    <MarqueeText
+                      text={
+                        audioState.radioStatus === 'connecting'
+                          ? 'BAGLANIYOR... • ' + (currentStation?.rdsText || 'FM')
+                          : audioState.radioStatus === 'error'
+                          ? 'YAYIN HATASI — BASKA ISTASYON SECIN'
+                          : audioState.radioStatus === 'live'
+                          ? 'CANLI • ' + (currentStation?.rdsText || 'RENAULT RDS AF')
+                          : currentStation?.rdsText || 'RENAULT RDS AF'
+                      }
+                    />
+                  </div>
+                </>
+              ) : isBtActive ? (
+                <>
+                  <div className="text-[20px] font-mono font-black text-[#FF6B00] tracking-[0.06em] drop-shadow-[0_0_10px_rgba(255,107,0,0.8)] leading-none">
+                    <MarqueeText
+                      text={
+                        audioState.btConnected
+                          ? audioState.trackTitle || 'BT STREAM'
+                          : 'BT: SPOTIFY / YT'
+                      }
+                    />
+                  </div>
+                  <div className="text-[11px] font-mono font-bold text-[#ff944d] mt-1">
+                    <MarqueeText
+                      text={
+                        audioState.btConnected
+                          ? `${audioState.artist || 'BT'} • ${mediaBridge.getProviderLabel(
+                              audioState.btProvider,
+                              audioState.btAppName
+                            )}`
+                          : 'SPOTIFY VEYA YT MUSIC ACIN'
+                      }
+                    />
                   </div>
                 </>
               ) : isLocalLoaded ? (
@@ -195,11 +237,31 @@ export const Clio3Unit: React.FC<Clio3UnitProps> = ({
           {/* Right Column: FM1 / USB / TRACK Status Badges */}
           <div className="flex flex-col justify-between items-end h-full font-mono text-[#FF6B00] border-l border-[#FF6B00]/25 pl-3.5 relative z-10 shrink-0">
             <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-[#FF6B00]/20 border border-[#FF6B00]/45">
-              {isLocalLoaded ? 'USB / CD' : audioState.source === 'radio' ? 'FM1' : 'AUX'}
+              {isLocalLoaded
+                ? 'USB / CD'
+                : isBtActive
+                ? 'BT AUDIO'
+                : audioState.source === 'radio'
+                ? audioState.radioStatus === 'live'
+                  ? 'FM LIVE'
+                  : audioState.radioStatus === 'connecting'
+                  ? 'FM ...'
+                  : audioState.radioStatus === 'error'
+                  ? 'FM ERR'
+                  : 'FM1'
+                : 'AUX'}
             </span>
             <span className="text-[10px] font-bold text-[#ff944d]">
               {isLocalLoaded
                 ? 'TRACK 01'
+                : isBtActive
+                ? audioState.btConnected
+                  ? audioState.btProvider === 'spotify'
+                    ? 'SPOTIFY'
+                    : audioState.btProvider === 'ytmusic'
+                    ? 'YT MUSIC'
+                    : 'STREAM'
+                  : 'NO DEV'
                 : audioState.source === 'radio'
                 ? `MEM ${selectedStationIndex + 1}`
                 : 'VOL ' + Math.round(audioState.volume * 32)}
@@ -544,7 +606,7 @@ export const Clio3Unit: React.FC<Clio3UnitProps> = ({
             className={`absolute top-0 left-1/2 -translate-x-1/2 w-[54px] h-[34px] flex items-center justify-center text-[10.5px] font-bold tracking-wider cursor-pointer hover:bg-white/5 active:bg-black/25 ${
               isPowerOn ? 'text-zinc-100' : 'text-zinc-500'
             }`}
-            title="Kaynak Değiştir (SRC: Radyo / USB-FLAC)"
+            title="Kaynak Değiştir (SRC: FM Radyo / BT AUDIO - Spotify & YT Music)"
           >
             SRC
           </button>

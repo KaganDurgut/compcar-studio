@@ -25,6 +25,7 @@ export const CdShelfWidget: React.FC<CdShelfWidgetProps> = ({
 
   const count = playlist.length;
   const isLocalActive = audioState.source === 'local' && count > 0;
+  const isBtActive = audioState.source === 'bt';
 
   useEffect(() => {
     const prev = prevIndexRef.current;
@@ -123,6 +124,15 @@ export const CdShelfWidget: React.FC<CdShelfWidgetProps> = ({
           className="group relative w-[40%] z-20 -mb-[1px] transition-all duration-300 ease-out"
           style={{ transformOrigin: 'bottom center' }}
         >
+          {isBtActive && audioState.btConnected && (
+            <div className="absolute top-1.5 right-1.5 z-30 px-1.5 py-0.5 rounded bg-black/80 border border-sky-400/40 text-[8px] font-mono font-bold tracking-wider text-sky-300 pointer-events-none">
+              {audioState.btProvider === 'spotify'
+                ? 'SPOTIFY'
+                : audioState.btProvider === 'ytmusic'
+                ? 'YT MUSIC'
+                : 'BT'}
+            </div>
+          )}
           <JewelCaseArt
             coverArtUrl={activeCover}
             title={activeTitle}

@@ -12,6 +12,7 @@
 import React, { useState, useEffect } from 'react';
 import { Clock } from 'lucide-react';
 import { audioEngine, AudioEngineState } from '../audio/audioEngine';
+import { mediaBridge } from '../audio/mediaBridge';
 import { RADIO_STATIONS } from '../data/constants';
 import { MarqueeText } from './MarqueeText';
 
@@ -43,6 +44,7 @@ export const BmwBusinessUnit: React.FC<BmwBusinessUnitProps> = ({
 
   const selectedStationIndex = audioState.currentStationIndex;
   const isCdActive = audioState.source === 'local';
+  const isBtActive = audioState.source === 'bt';
 
   useEffect(() => {
     const unsub = audioEngine.subscribe((s) => setAudioState(s));
@@ -67,7 +69,9 @@ export const BmwBusinessUnit: React.FC<BmwBusinessUnitProps> = ({
 
   const handleNext = () => {
     if (!isPowerOn) return;
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.next();
+    } else if (audioState.source === 'local') {
       if (onNextTrack) onNextTrack();
     } else {
       audioEngine.nextStation();
@@ -76,7 +80,9 @@ export const BmwBusinessUnit: React.FC<BmwBusinessUnitProps> = ({
 
   const handlePrev = () => {
     if (!isPowerOn) return;
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.prev();
+    } else if (audioState.source === 'local') {
       if (onPrevTrack) onPrevTrack();
     } else {
       audioEngine.prevStation();
@@ -103,8 +109,9 @@ export const BmwBusinessUnit: React.FC<BmwBusinessUnitProps> = ({
 
   const handleToggleMode = () => {
     if (!isPowerOn) return;
+    audioEngine.playDeckRotaryTick();
     if (audioState.source === 'radio') {
-      onOpenLoader();
+      audioEngine.enterBtMode();
     } else {
       audioEngine.selectStation(selectedStationIndex);
     }
@@ -439,7 +446,29 @@ export const BmwBusinessUnit: React.FC<BmwBusinessUnitProps> = ({
                   />
                 </div>
                 <span className="text-[12px] font-bold tracking-wider shrink-0">
-                  {tpEnabled ? 'TP' : ''}
+                  {audioState.radioStatus === 'connecting'
+                    ? '...'
+                    : audioState.radioStatus === 'error'
+                    ? 'ERR'
+                    : tpEnabled
+                    ? 'TP'
+                    : ''}
+                </span>
+              </>
+            ) : isBtActive ? (
+              <>
+                <span className="text-[11px] font-bold tracking-wider shrink-0">BT</span>
+                <div className="flex-1 text-center text-[13px] font-bold tracking-[0.06em] uppercase min-w-0">
+                  <MarqueeText
+                    text={
+                      audioState.btConnected
+                        ? `${audioState.trackTitle || 'STREAM'} - ${audioState.artist || 'BT'}`
+                        : 'BT SPOTIFY / YT'
+                    }
+                  />
+                </div>
+                <span className="text-[10px] font-bold shrink-0">
+                  {audioState.btConnected ? (audioState.isPlaying ? 'ST' : 'PAU') : '--'}
                 </span>
               </>
             ) : isCdActive ? (
@@ -561,7 +590,7 @@ export const BmwBusinessUnit: React.FC<BmwBusinessUnitProps> = ({
               ? 'text-[#ff9c66] drop-shadow-[0_0_6px_#ff4500]'
               : amberTextClass
           }`}
-          title="Radyo / CD-USB Geçişi (MODE)"
+          title="Radyo / BT AUDIO Geçişi (MODE)"
         >
           MODE
         </button>

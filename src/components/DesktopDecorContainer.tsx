@@ -451,6 +451,66 @@ export const DesktopDecorContainer: React.FC<WebPlayerContainerProps> = ({
           <span className="font-bold tracking-wider text-xs uppercase text-zinc-200">
             CompCar Studio
           </span>
+          {audioState.source === 'radio' && audioState.radioStatus !== 'idle' && (
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border flex items-center gap-1.5 ${
+                audioState.radioStatus === 'live'
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                  : audioState.radioStatus === 'connecting'
+                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/40 animate-pulse'
+                  : 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+              }`}
+              title={
+                audioState.radioUsingFallback
+                  ? 'Yedek yayın akışı aktif'
+                  : audioState.radioError || 'Canlı FM Akışı'
+              }
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  audioState.radioStatus === 'live'
+                    ? 'bg-emerald-400'
+                    : audioState.radioStatus === 'connecting'
+                    ? 'bg-amber-400'
+                    : 'bg-rose-400'
+                }`}
+              />
+              <span>
+                {audioState.radioStatus === 'live'
+                  ? audioState.radioUsingFallback
+                    ? 'CANLI (Yedek)'
+                    : 'CANLI'
+                  : audioState.radioStatus === 'connecting'
+                  ? 'Bağlanıyor...'
+                  : 'Yayın Hatası'}
+              </span>
+            </span>
+          )}
+          {audioState.source === 'bt' && (
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border flex items-center gap-1.5 ${
+                audioState.btConnected
+                  ? 'bg-sky-500/15 text-sky-300 border-sky-500/40'
+                  : 'bg-zinc-800/90 text-zinc-400 border-zinc-700'
+              }`}
+              title={audioState.btStatusMessage || 'Bluetooth Audio'}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  audioState.btConnected ? 'bg-sky-400' : 'bg-zinc-500'
+                }`}
+              />
+              <span>
+                {audioState.btConnected
+                  ? audioState.btProvider === 'spotify'
+                    ? 'SPOTIFY'
+                    : audioState.btProvider === 'ytmusic'
+                    ? 'YT MUSIC'
+                    : 'BT AUDIO'
+                  : 'BT BEKLENİYOR'}
+              </span>
+            </span>
+          )}
         </div>
 
         {/* Deck Selector & Gallery */}

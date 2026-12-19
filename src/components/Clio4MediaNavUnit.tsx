@@ -36,8 +36,11 @@ import {
   Lock,
   Unlock,
   Compass,
+  Bluetooth,
+  ExternalLink,
 } from 'lucide-react';
 import { audioEngine, AudioEngineState } from '../audio/audioEngine';
+import { mediaBridge } from '../audio/mediaBridge';
 import { RADIO_STATIONS } from '../data/constants';
 import { MarqueeText } from './MarqueeText';
 
@@ -169,7 +172,9 @@ export const Clio4MediaNavUnit: React.FC<Clio4MediaNavUnitProps> = ({
 
   const handlePrev = () => {
     if (!isPowerOn) return;
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.prev();
+    } else if (audioState.source === 'local') {
       if (onPrevTrack) onPrevTrack();
     } else {
       audioEngine.prevStation();
@@ -178,7 +183,9 @@ export const Clio4MediaNavUnit: React.FC<Clio4MediaNavUnitProps> = ({
 
   const handleNext = () => {
     if (!isPowerOn) return;
-    if (audioState.source === 'local') {
+    if (audioState.source === 'bt') {
+      mediaBridge.next();
+    } else if (audioState.source === 'local') {
       if (onNextTrack) onNextTrack();
     } else {
       audioEngine.nextStation();
@@ -340,7 +347,10 @@ export const Clio4MediaNavUnit: React.FC<Clio4MediaNavUnitProps> = ({
                       </button>
 
                       <button
-                        onClick={() => goScreen('phone')}
+                        onClick={() => {
+                          goScreen('phone');
+                          audioEngine.enterBtMode();
+                        }}
                         className="rounded-xl border border-white/25 flex flex-col items-center justify-center gap-2 shadow-lg transition-transform active:scale-95 cursor-pointer relative overflow-hidden"
                         style={{
                           background:
@@ -350,7 +360,7 @@ export const Clio4MediaNavUnit: React.FC<Clio4MediaNavUnitProps> = ({
                         <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.22)_0%,transparent_48%)] pointer-events-none" />
                         <Phone className="w-9 h-9 text-white drop-shadow" />
                         <span className="text-sm font-black text-white tracking-wide drop-shadow">
-                          Telefon
+                          Telefon / BT
                         </span>
                       </button>
 
@@ -406,9 +416,32 @@ export const Clio4MediaNavUnit: React.FC<Clio4MediaNavUnitProps> = ({
                     <div className="flex-1 flex flex-col justify-between animate-fadeIn">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
-                          <span className="text-[10px] font-mono font-bold text-[#00bcd4] tracking-wider">
-                            FM RDS • CANLI YAYIN
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-mono font-bold text-[#00bcd4] tracking-wider">
+                              FM RDS
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border ${
+                                audioState.radioStatus === 'live'
+                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                  : audioState.radioStatus === 'connecting'
+                                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse'
+                                  : audioState.radioStatus === 'error'
+                                  ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                                  : 'bg-zinc-800 text-zinc-400 border-zinc-700'
+                              }`}
+                            >
+                              {audioState.radioStatus === 'live'
+                                ? audioState.radioUsingFallback
+                                  ? 'CANLI (Yedek)'
+                                  : 'CANLI'
+                                : audioState.radioStatus === 'connecting'
+                                ? 'Bağlanıyor...'
+                                : audioState.radioStatus === 'error'
+                                ? 'Yayın Hatası'
+                                : 'HAZIR'}
+                            </span>
+                          </div>
                           <div className="text-3xl font-black text-white mt-0.5 truncate">
                             {currentStation?.name}
                           </div>
@@ -497,14 +530,24 @@ export const Clio4MediaNavUnit: React.FC<Clio4MediaNavUnitProps> = ({
                         </div>
 
                         <div className="flex-1 min-w-0">
-                          {audioState.source === 'local' ? (
+                          {audioState.source === 'local' || audioState.source === 'bt' ? (
                             <>
                               <MarqueeText
-                                text={audioState.trackTitle || 'Yerel Parça'}
+                                text={
+                                  audioState.trackTitle ||
+                                  (audioState.source === 'bt' ? 'BT Audio Bekleniyor' : 'Yerel Parça')
+                                }
                                 className="text-xl font-black text-white"
                               />
                               <MarqueeText
-                                text={`${audioState.artist || 'Sanatçı'} • ${audioState.album || 'Albüm'}`}
+                                text={
+                                  audioState.source === 'bt'
+                                    ? `${audioState.artist || 'Spotify / YT Music'} • ${mediaBridge.getProviderLabel(
+                                        audioState.btProvider,
+                                        audioState.btAppName
+                                      )}`
+                                    : `${audioState.artist || 'Sanatçı'} • ${audioState.album || 'Albüm'}`
+                                }
                                 className="text-xs text-[#ce93d8] mt-1"
                               />
                             </>
@@ -577,16 +620,107 @@ export const Clio4MediaNavUnit: React.FC<Clio4MediaNavUnitProps> = ({
                     </div>
                   )}
 
-                  {/* TELEFON SCREEN */}
+                  {/* TELEFON / BLUETOOTH AUDIO STREAMING SCREEN */}
                   {currentScreen === 'phone' && (
-                    <div className="flex-1 flex flex-col items-center justify-center gap-2 animate-fadeIn text-center">
-                      <div className="w-14 h-14 rounded-2xl bg-[#1976D2]/25 border border-[#42a5f5]/50 flex items-center justify-center text-[#42a5f5]">
-                        <Phone className="w-7 h-7" />
-                      </div>
-                      <div className="text-base font-black text-white">Renault Bluetooth Hands-Free</div>
-                      <p className="text-xs text-zinc-400 max-w-sm">
-                        Eşleşmiş telefon cihazı bulunmuyor. Aktif ses çıkışı FM / USB üzerinden devam ediyor.
-                      </p>
+                    <div className="flex-1 flex flex-col justify-between animate-fadeIn">
+                      {audioState.btConnected ? (
+                        <div className="flex items-center gap-4 my-auto">
+                          <div className="w-28 h-28 rounded-xl bg-zinc-900 border-2 border-[#1976D2]/70 flex items-center justify-center overflow-hidden shadow-2xl shrink-0">
+                            {audioState.coverArtUrl && !imgError ? (
+                              <img
+                                src={audioState.coverArtUrl}
+                                alt="Album Art"
+                                onError={() => setImgError(true)}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <Bluetooth className="w-11 h-11 text-[#42a5f5]" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className="px-2 py-0.5 rounded bg-[#1976D2]/25 border border-[#42a5f5]/50 text-[10px] font-mono font-bold text-[#90caf9]">
+                                {mediaBridge.getProviderLabel(
+                                  audioState.btProvider,
+                                  audioState.btAppName
+                                )}
+                              </span>
+                              <span className="text-[10px] font-mono text-emerald-400">
+                                {audioState.isPlaying ? '● OYNATILIYOR' : 'DURAKLATILDI'}
+                              </span>
+                            </div>
+                            <MarqueeText
+                              text={audioState.trackTitle || 'BT Stream'}
+                              className="text-xl font-black text-white"
+                            />
+                            <MarqueeText
+                              text={`${audioState.artist || ''} ${
+                                audioState.album ? `• ${audioState.album}` : ''
+                              }`}
+                              className="text-xs text-[#90caf9] mt-0.5"
+                            />
+                            <div className="flex items-center gap-2 mt-3">
+                              <button
+                                onClick={() => mediaBridge.prev()}
+                                className="w-9 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-white flex items-center justify-center cursor-pointer"
+                              >
+                                <SkipBack className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => mediaBridge.togglePlay()}
+                                className="w-11 h-8 rounded-lg bg-[#1976D2] hover:bg-[#1e88e5] text-white flex items-center justify-center cursor-pointer"
+                              >
+                                {audioState.isPlaying ? (
+                                  <Pause className="w-4 h-4" />
+                                ) : (
+                                  <Play className="w-4 h-4" />
+                                )}
+                              </button>
+                              <button
+                                onClick={() => mediaBridge.next()}
+                                className="w-9 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-white flex items-center justify-center cursor-pointer"
+                              >
+                                <SkipForward className="w-4 h-4" />
+                              </button>
+                              <div className="ml-auto text-[10px] font-mono text-zinc-400">
+                                {Math.floor(audioState.currentTime / 60)}:
+                                {String(Math.floor(audioState.currentTime % 60)).padStart(2, '0')} /{' '}
+                                {Math.floor(audioState.duration / 60)}:
+                                {String(Math.floor(audioState.duration % 60)).padStart(2, '0')}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex-1 flex flex-col items-center justify-center gap-2.5 text-center">
+                          <div className="w-14 h-14 rounded-2xl bg-[#1976D2]/25 border border-[#42a5f5]/50 flex items-center justify-center text-[#42a5f5]">
+                            <Bluetooth className="w-7 h-7" />
+                          </div>
+                          <div className="text-base font-black text-white">
+                            Spotify veya YouTube Music açık değil
+                          </div>
+                          <p className="text-xs text-zinc-400 max-w-sm">
+                            {audioState.btStatusMessage ||
+                              'Canlı şarkı adı, albüm kapağı ve direksiyon/teyp kontrolü için Spotify veya YouTube Music uygulamasını başlatın.'}
+                          </p>
+                          <div className="flex items-center gap-2 mt-1">
+                            <button
+                              onClick={() => void mediaBridge.openProvider('spotify')}
+                              className="px-3 py-1.5 rounded-lg bg-[#1DB954]/20 hover:bg-[#1DB954]/30 border border-[#1DB954]/50 text-[#4ade80] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              <span>Spotify Başlat</span>
+                            </button>
+                            <button
+                              onClick={() => void mediaBridge.openProvider('ytmusic')}
+                              className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-500/50 text-red-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              <span>YouTube Music Başlat</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -788,6 +922,16 @@ export const Clio4MediaNavUnit: React.FC<Clio4MediaNavUnitProps> = ({
                         className="px-2.5 h-7 rounded-md bg-zinc-800/90 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 text-[10px] font-bold cursor-pointer"
                       >
                         Medya
+                      </button>
+                      <button
+                        onClick={() => {
+                          goScreen('phone');
+                          audioEngine.enterBtMode();
+                        }}
+                        className="px-2.5 h-7 rounded-md bg-[#1976D2]/30 hover:bg-[#1976D2]/45 border border-[#42a5f5]/50 text-[#90caf9] text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Bluetooth className="w-3 h-3" />
+                        <span>BT Audio</span>
                       </button>
                       <button
                         onClick={onOpenEqualizer}
