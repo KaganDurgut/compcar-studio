@@ -65,6 +65,21 @@ $null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentTyp
 $null = [Windows.Storage.Streams.Buffer, Windows.Storage.Streams, ContentType = WindowsRuntime]
 $null = [Windows.Storage.Streams.InputStreamOptions, Windows.Storage.Streams, ContentType = WindowsRuntime]
 
+# Win32 Media Volume Keys (0xAD = Mute, 0xAE = Vol Down, 0xAF = Vol Up)
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class CompCarMediaKeys {
+  [DllImport("user32.dll")]
+  public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+  public const uint KEYEVENTF_KEYUP = 0x0002;
+  public static void Tap(byte vk) {
+    keybd_event(vk, 0, 0, UIntPtr.Zero);
+    keybd_event(vk, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+  }
+}
+"@
+
 $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
   $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq ('IAsyncOperation' + [char]96 + '1')
 })[0]
@@ -290,6 +305,19 @@ while ($true) {
       [System.Environment]::Exit(0)
     }
 
+    if ($cmd -eq 'VOL_UP') {
+      try { [CompCarMediaKeys]::Tap(0xAF) } catch {}
+      continue
+    }
+    if ($cmd -eq 'VOL_DOWN') {
+      try { [CompCarMediaKeys]::Tap(0xAE) } catch {}
+      continue
+    }
+    if ($cmd -eq 'VOL_MUTE') {
+      try { [CompCarMediaKeys]::Tap(0xAD) } catch {}
+      continue
+    }
+
     if ($null -eq $manager) {
       $manager = Await-WinRT ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
     }
@@ -299,6 +327,12 @@ while ($true) {
       try {
         if ($cmd -eq 'PLAY_PAUSE') {
           $null = Await-WinRT ($session.TryTogglePlayPauseAsync()) ([bool])
+        } elseif ($cmd -eq 'PAUSE') {
+          $pb = $null
+          try { $pb = $session.GetPlaybackInfo() } catch {}
+          if ($pb -and ([string]$pb.PlaybackStatus -eq 'Playing')) {
+            $null = Await-WinRT ($session.TryPauseAsync()) ([bool])
+          }
         } elseif ($cmd -eq 'NEXT') {
           $null = Await-WinRT ($session.TrySkipNextAsync()) ([bool])
         } elseif ($cmd -eq 'PREV') {
@@ -645,9 +679,13 @@ ipcMain.handle('media-get-state', () => {
 
 ipcMain.on('media-command', (_event, command) => {
   if (command === 'play_pause') sendSmtcCommand('PLAY_PAUSE');
+  else if (command === 'pause') sendSmtcCommand('PAUSE');
   else if (command === 'next') sendSmtcCommand('NEXT');
   else if (command === 'prev') sendSmtcCommand('PREV');
   else if (command === 'refresh') sendSmtcCommand('REFRESH');
+  else if (command === 'volume_up') sendSmtcCommand('VOL_UP');
+  else if (command === 'volume_down') sendSmtcCommand('VOL_DOWN');
+  else if (command === 'volume_mute') sendSmtcCommand('VOL_MUTE');
 });
 
 ipcMain.handle('media-open-app', async (_event, provider) => {

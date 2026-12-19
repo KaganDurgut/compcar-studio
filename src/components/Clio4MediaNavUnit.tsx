@@ -89,7 +89,16 @@ export const Clio4MediaNavUnit: React.FC<Clio4MediaNavUnitProps> = ({
   }, []);
 
   useEffect(() => {
-    const unsub = audioEngine.subscribe((s) => setAudioState(s));
+    let lastSource = audioEngine.getState().source;
+    const unsub = audioEngine.subscribe((s) => {
+      setAudioState(s);
+      if (s.source !== lastSource) {
+        if (s.source === 'radio') setCurrentScreen('radio');
+        else if (s.source === 'bt') setCurrentScreen('phone');
+        else if (s.source === 'local') setCurrentScreen('media');
+        lastSource = s.source;
+      }
+    });
     return () => unsub();
   }, []);
 
@@ -317,7 +326,12 @@ export const Clio4MediaNavUnit: React.FC<Clio4MediaNavUnitProps> = ({
                   {currentScreen === 'home' && (
                     <div className="flex-1 grid grid-cols-3 grid-rows-2 gap-3 animate-fadeIn">
                       <button
-                        onClick={() => goScreen('radio')}
+                        onClick={() => {
+                          goScreen('radio');
+                          if (isPowerOn && audioState.source !== 'radio') {
+                            audioEngine.selectStation(selectedStationIndex);
+                          }
+                        }}
                         className="rounded-xl border border-white/25 flex flex-col items-center justify-center gap-2 shadow-lg transition-transform active:scale-95 cursor-pointer relative overflow-hidden"
                         style={{
                           background:
@@ -912,7 +926,12 @@ export const Clio4MediaNavUnit: React.FC<Clio4MediaNavUnitProps> = ({
 
                     <div className="flex items-center gap-1.5">
                       <button
-                        onClick={() => goScreen('radio')}
+                        onClick={() => {
+                          goScreen('radio');
+                          if (isPowerOn && audioState.source !== 'radio') {
+                            audioEngine.selectStation(selectedStationIndex);
+                          }
+                        }}
                         className="px-2.5 h-7 rounded-md bg-zinc-800/90 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 text-[10px] font-bold cursor-pointer"
                       >
                         Radyo

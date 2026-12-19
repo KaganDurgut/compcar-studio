@@ -94,12 +94,28 @@ class MediaBridgeService {
     this.sendCommand('play_pause');
   }
 
+  public pause(): void {
+    this.sendCommand('pause');
+  }
+
   public next(): void {
     this.sendCommand('next');
   }
 
   public prev(): void {
     this.sendCommand('prev');
+  }
+
+  public volumeUp(): void {
+    this.sendCommand('volume_up');
+  }
+
+  public volumeDown(): void {
+    this.sendCommand('volume_down');
+  }
+
+  public toggleMute(): void {
+    this.sendCommand('volume_mute');
   }
 
   public refresh(): void {

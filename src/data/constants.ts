@@ -207,7 +207,7 @@ export const SUPPORTED_DECKS: Record<DeckId, DeckMeta> = {
   fiategea: {
     id: 'fiategea',
     name: 'Fiat Egea Uconnect 5.0 LIVE',
-    subtitle: 'Matte Black Infotainment & Retractable 12V Console',
+    subtitle: 'Matte Black Infotainment',
     year: '2017',
     type: 'OEM Touch Infotainment & Lower Console',
     width: 780,

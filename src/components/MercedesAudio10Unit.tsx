@@ -88,11 +88,10 @@ export const MercedesAudio10Unit: React.FC<MercedesAudio10UnitProps> = ({
     if (cur > 0) {
       preMuteVolRef.current = cur;
       setIsMuted(true);
-      audioEngine.setVolume(0);
     } else {
       setIsMuted(false);
-      audioEngine.setVolume(preMuteVolRef.current || 0.35);
     }
+    audioEngine.toggleMute();
     audioEngine.playDeckRotaryTick();
   };
 

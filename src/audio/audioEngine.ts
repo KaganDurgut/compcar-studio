@@ -116,6 +116,8 @@ class AudioEngine {
   // Audio State
   private state: AudioEngineState;
   private lastNonZeroVolume = 0.35;
+  private btVolumeAccumulator = 0;
+  private btSystemMuted = false;
 
   private listeners: Set<(state: AudioEngineState) => void> = new Set();
   private onEndedCallbacks: Set<() => void> = new Set();
@@ -599,6 +601,9 @@ class AudioEngine {
   public setPower(isOn: boolean): void {
     this.state.isPowerOn = isOn;
     if (!isOn) {
+      if (this.state.source === 'bt') {
+        mediaBridge.pause();
+      }
       this.radioSessionToken++;
       this.clearRadioConnectTimer();
       this.destroyHls();
@@ -689,8 +694,14 @@ class AudioEngine {
   ): Promise<void> {
     if (!this.state.isPowerOn) return;
 
-    await this.ensureContextRunning();
-    this.playTuningStaticBurst();
+    // Immediately leave BT Audio mode and pause external Spotify / YT Music
+    // BEFORE any await so UI switches instantaneously and two audio streams never overlap.
+    const wasBt = this.state.source === 'bt';
+    if (wasBt) {
+      mediaBridge.pause();
+      this.btVolumeAccumulator = 0;
+      this.btSystemMuted = false;
+    }
 
     // Sync currentStationIndex if URL matches a known station
     const matchedIdx = RADIO_STATIONS.findIndex(
@@ -733,6 +744,10 @@ class AudioEngine {
     this.state.radioUsingFallback = false;
     this.notifyListeners();
 
+    await this.ensureContextRunning();
+    this.playTuningStaticBurst();
+
+    if (token !== this.radioSessionToken) return;
     await this.attemptRadioCandidate(token);
   }
 
@@ -861,6 +876,22 @@ class AudioEngine {
   ): Promise<void> {
     if (!this.state.isPowerOn) return;
 
+    if (this.state.source === 'bt') {
+      mediaBridge.pause();
+      this.btVolumeAccumulator = 0;
+      this.btSystemMuted = false;
+    }
+
+    this.state.source = 'local';
+    this.state.radioStatus = 'idle';
+    this.state.radioError = null;
+    this.state.radioUsingFallback = false;
+    this.state.trackTitle = metadata.title || 'Unknown Track';
+    this.state.artist = metadata.artist || 'Unknown Artist';
+    this.state.album = metadata.album || 'Local Media';
+    this.state.coverArtUrl = metadata.coverArtUrl;
+    this.notifyListeners();
+
     await this.ensureContextRunning();
 
     this.radioSessionToken++;
@@ -874,15 +905,6 @@ class AudioEngine {
     this.audioElement.crossOrigin = 'anonymous';
     this.audioElement.volume = 1.0;
     this.audioElement.src = url;
-
-    this.state.source = 'local';
-    this.state.radioStatus = 'idle';
-    this.state.radioError = null;
-    this.state.radioUsingFallback = false;
-    this.state.trackTitle = metadata.title || 'Unknown Track';
-    this.state.artist = metadata.artist || 'Unknown Artist';
-    this.state.album = metadata.album || 'Local Media';
-    this.state.coverArtUrl = metadata.coverArtUrl;
 
     try {
       await this.audioElement.play();
@@ -1042,10 +1064,42 @@ class AudioEngine {
    * Sets Volume (0.0 to 1.0) synced across MasterGainNode and direct fallback radio element.
    */
   public setVolume(vol: number): void {
+    const prevVol = this.state.volume;
     const clamped = Math.max(0, Math.min(1, vol));
     if (clamped > 0) this.lastNonZeroVolume = clamped;
     this.state.volume = clamped;
     this.saveStateToStorage();
+
+    // Forward volume & mute adjustments directly to Windows system volume when in BT Audio mode
+    if (this.state.source === 'bt') {
+      if (clamped === 0 && prevVol > 0) {
+        if (!this.btSystemMuted) {
+          this.btSystemMuted = true;
+          mediaBridge.toggleMute();
+        }
+        this.btVolumeAccumulator = 0;
+      } else if (clamped > 0 && prevVol === 0 && this.btSystemMuted) {
+        this.btSystemMuted = false;
+        mediaBridge.toggleMute();
+        this.btVolumeAccumulator = 0;
+      } else {
+        const delta = clamped - prevVol;
+        this.btVolumeAccumulator += delta;
+        const stepSize = 0.02; // Matches Windows 2% per VK_VOLUME_UP/DOWN tap
+        let stepsSent = 0;
+        while (this.btVolumeAccumulator >= stepSize && stepsSent < 6) {
+          mediaBridge.volumeUp();
+          this.btVolumeAccumulator -= stepSize;
+          stepsSent++;
+        }
+        while (this.btVolumeAccumulator <= -stepSize && stepsSent < 6) {
+          mediaBridge.volumeDown();
+          this.btVolumeAccumulator += stepSize;
+          stepsSent++;
+        }
+        if (stepsSent > 0) this.btSystemMuted = false;
+      }
+    }
 
     // Ensure routed HTMLAudioElement stays at 1.0 when routed through Web Audio DSP
     if (this.mediaSourceNode) {
@@ -1066,6 +1120,23 @@ class AudioEngine {
   }
 
   public toggleMute(): void {
+    if (this.state.source === 'bt') {
+      if (this.state.volume > 0) {
+        this.lastNonZeroVolume = this.state.volume;
+        this.btSystemMuted = true;
+        mediaBridge.toggleMute();
+        this.state.volume = 0;
+      } else {
+        this.btSystemMuted = false;
+        mediaBridge.toggleMute();
+        this.state.volume = this.lastNonZeroVolume || 0.35;
+      }
+      this.btVolumeAccumulator = 0;
+      this.saveStateToStorage();
+      this.notifyListeners();
+      return;
+    }
+
     if (this.state.volume > 0) {
       this.lastNonZeroVolume = this.state.volume;
       this.setVolume(0);

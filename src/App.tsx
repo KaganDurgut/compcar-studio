@@ -265,10 +265,8 @@ export default function App() {
         if (currentAudio.volume > 0) {
           setPreMuteVolume(currentAudio.volume);
           preMuteVolumeRef.current = currentAudio.volume;
-          audioEngine.setVolume(0);
-        } else {
-          audioEngine.setVolume(preMuteVolumeRef.current || 0.15);
         }
+        audioEngine.toggleMute();
         audioEngine.playDeckRotaryTick();
         return;
       }

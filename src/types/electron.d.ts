@@ -1,5 +1,13 @@
 export type MediaProvider = 'spotify' | 'ytmusic' | 'other' | 'none';
-export type MediaCommand = 'play_pause' | 'next' | 'prev' | 'refresh';
+export type MediaCommand =
+  | 'play_pause'
+  | 'pause'
+  | 'next'
+  | 'prev'
+  | 'refresh'
+  | 'volume_up'
+  | 'volume_down'
+  | 'volume_mute';
 
 export interface SystemMediaState {
   available: boolean;

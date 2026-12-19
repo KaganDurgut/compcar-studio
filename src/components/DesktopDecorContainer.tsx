@@ -25,6 +25,7 @@ import {
   ZoomIn,
   RotateCcw,
   Sparkles,
+  GripHorizontal,
 } from 'lucide-react';
 
 export type BackgroundThemeId = 'oled' | 'ambient' | 'carbon' | 'wood' | 'rainy' | 'custom';
@@ -540,6 +541,17 @@ export const DesktopDecorContainer: React.FC<WebPlayerContainerProps> = ({
               <span className="hidden md:inline">Galeri</span>
             </button>
           )}
+        </div>
+
+        {/* Minimalist Window Drag Grip Handle (between Galeri & Ekolayzer) */}
+        <div
+          className={`flex items-center justify-center px-2 py-1 text-zinc-500/75 hover:text-zinc-300/90 transition-colors select-none ${
+            isElectron && !isFullscreen ? 'electron-drag cursor-grab active:cursor-grabbing' : 'opacity-40'
+          }`}
+          title="Pencereyi taşımak için sürükleyin"
+          aria-label="Pencere sürükleme tutamacı"
+        >
+          <GripHorizontal className="w-5 h-5" strokeWidth={1.75} />
         </div>
 
         {/* Tools: Equalizer, Tracks, Background Picker, Fullscreen, About & Electron Controls */}

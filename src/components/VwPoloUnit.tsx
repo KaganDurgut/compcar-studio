@@ -51,10 +51,14 @@ export const VwPoloUnit: React.FC<VwPoloUnitProps> = ({
     let lastSource = audioEngine.getState().source;
     const unsub = audioEngine.subscribe((s) => {
       setAudioState(s);
-      if (s.source === 'local' && lastSource !== 'local') {
-        setActiveTab('MEDIA');
+      if (s.source !== lastSource) {
+        if (s.source === 'local' || s.source === 'bt') {
+          setActiveTab('MEDIA');
+        } else if (s.source === 'radio') {
+          setActiveTab('RADIO');
+        }
+        lastSource = s.source;
       }
-      lastSource = s.source;
     });
     return () => unsub();
   }, []);

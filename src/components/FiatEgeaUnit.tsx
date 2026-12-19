@@ -69,11 +69,19 @@ export const FiatEgeaUnit: React.FC<FiatEgeaUnitProps> = ({
     let lastSource = audioEngine.getState().source;
     const unsub = audioEngine.subscribe((s) => {
       setAudioState(s);
-      if (s.source === 'local' && lastSource !== 'local') {
-        setActiveScreen('MEDIA');
-        setIsScreenOff(false);
+      if (s.source !== lastSource) {
+        if (s.source === 'local') {
+          setActiveScreen('MEDIA');
+          setIsScreenOff(false);
+        } else if (s.source === 'bt') {
+          setActiveScreen('PHONE');
+          setIsScreenOff(false);
+        } else if (s.source === 'radio') {
+          setActiveScreen('RADIO');
+          setIsScreenOff(false);
+        }
+        lastSource = s.source;
       }
-      lastSource = s.source;
     });
     return () => unsub();
   }, []);
